@@ -3,6 +3,7 @@ import {
   BarChart3,
   Briefcase,
   Compass,
+  CreditCard,
   LogOut,
   MessageSquareText,
   Plus,
@@ -39,6 +40,7 @@ const NAV_ITEMS: Array<{
   { tab: NavTab.Leads, label: 'Lead Management', mobileLabel: 'Leads', icon: Users },
   { tab: NavTab.FollowUp, label: 'AI Follow-Up', mobileLabel: 'Follow-Up', icon: MessageSquareText },
   { tab: NavTab.Advisor, label: 'AI Business Advisor', mobileLabel: 'Advisor', icon: Compass },
+  { tab: NavTab.Pricing, label: 'Pricing & Plans', mobileLabel: 'Pricing', icon: CreditCard },
   { tab: NavTab.Settings, label: 'Settings', mobileLabel: 'Settings', icon: Settings },
 ];
 
@@ -57,7 +59,9 @@ export const Layout: React.FC<LayoutProps> = ({
 }) => {
   const [avatarFailed, setAvatarFailed] = useState(false);
 
-  const currentNav = NAV_ITEMS.find((item) => item.tab === activeTab) || NAV_ITEMS[0];
+  const currentNav =
+    NAV_ITEMS.find((item) => item.tab === activeTab) || NAV_ITEMS[0];
+
   const displayBusinessName =
     !isDemoMode && settings.businessName === DEFAULT_PLACEHOLDER_BUSINESS_NAME
       ? 'Your Workspace'
@@ -72,7 +76,7 @@ export const Layout: React.FC<LayoutProps> = ({
 
   return (
     <div className="min-h-screen flex bg-slate-50 text-slate-900">
-      {/* Desktop Deep Navy Sidebar */}
+      {/* Desktop Sidebar */}
       <aside className="hidden lg:flex lg:w-64 xl:w-68 shrink-0 flex-col bg-[#0B192C] text-slate-200 border-r border-slate-900/80 select-none">
         <div className="h-16 px-6 flex items-center border-b border-white/10">
           <button
@@ -89,16 +93,20 @@ export const Layout: React.FC<LayoutProps> = ({
           </button>
         </div>
 
-        <nav className="flex-1 px-3 py-5 space-y-1" aria-label="Primary Workspace Navigation">
+        <nav
+          className="flex-1 px-3 py-5 space-y-1"
+          aria-label="Primary Workspace Navigation"
+        >
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.tab;
+
             const countValue =
               item.tab === NavTab.Opportunities
                 ? opportunitiesCount
                 : item.tab === NavTab.Leads
-                ? leadsCount
-                : null;
+                  ? leadsCount
+                  : null;
 
             return (
               <button
@@ -117,12 +125,17 @@ export const Layout: React.FC<LayoutProps> = ({
                       isActive ? 'text-emerald-400' : 'text-slate-400'
                     }`}
                   />
-                  <span className="whitespace-nowrap truncate">{item.label}</span>
+                  <span className="whitespace-nowrap truncate">
+                    {item.label}
+                  </span>
                 </span>
+
                 {countValue !== null && countValue > 0 && (
                   <span
                     className={`font-mono tabular-nums text-xs shrink-0 ${
-                      isActive ? 'text-emerald-300 font-semibold' : 'text-slate-400'
+                      isActive
+                        ? 'text-emerald-300 font-semibold'
+                        : 'text-slate-400'
                     }`}
                   >
                     {countValue}
@@ -153,6 +166,7 @@ export const Layout: React.FC<LayoutProps> = ({
                 {ownerInitials}
               </div>
             )}
+
             <div className="min-w-0 flex-1">
               <p className="text-sm font-medium text-white truncate tracking-wide">
                 {displayBusinessName}
@@ -189,7 +203,7 @@ export const Layout: React.FC<LayoutProps> = ({
         </div>
       </aside>
 
-      {/* Main Content Canvas */}
+      {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0 pb-20 lg:pb-0">
         {isDemoMode && (
           <div
@@ -197,8 +211,10 @@ export const Layout: React.FC<LayoutProps> = ({
             className="bg-amber-50 border-b border-amber-200 px-4 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-950"
           >
             <p className="font-medium">
-              Demo Mode Active — Viewing temporary sample data in memory. Nothing here is saved to Cloud Firestore.
+              Demo Mode Active — Viewing temporary sample data in memory.
+              Nothing here is saved to Cloud Firestore.
             </p>
+
             {onExitDemoMode && (
               <button
                 type="button"
@@ -211,7 +227,7 @@ export const Layout: React.FC<LayoutProps> = ({
           </div>
         )}
 
-        {/* Top Bar Contract: Breadcrumb / Single-Line Brand on Left — 1 Primary Action on Right */}
+        {/* Top Bar */}
         <header className="h-16 bg-white border-b border-slate-200 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-8">
           <div className="flex items-center gap-2 min-w-0">
             <button
@@ -221,9 +237,11 @@ export const Layout: React.FC<LayoutProps> = ({
             >
               RevenuePilot AI
             </button>
+
             <span className="lg:hidden text-slate-300" aria-hidden="true">
               /
             </span>
+
             <div className="hidden lg:flex items-center gap-2 text-sm text-slate-500 min-w-0">
               <span className="truncate max-w-[220px] font-medium text-slate-700">
                 {displayBusinessName}
@@ -232,6 +250,7 @@ export const Layout: React.FC<LayoutProps> = ({
                 /
               </span>
             </div>
+
             <span className="text-sm font-semibold text-slate-900 whitespace-nowrap truncate">
               {currentNav.label}
             </span>
@@ -254,13 +273,14 @@ export const Layout: React.FC<LayoutProps> = ({
           {children}
         </main>
 
-        {/* Quiet Footer */}
+        {/* Footer */}
         <footer className="hidden lg:flex max-w-7xl w-full mx-auto px-8 py-5 border-t border-slate-200/80 items-center justify-between text-xs text-slate-500">
           <span>
             {isDemoMode
               ? 'RevenuePilot AI · Interactive Demo Mode (temporary in-memory preview)'
               : 'RevenuePilot AI · Workspace synced securely to Cloud Firestore'}
           </span>
+
           <button
             type="button"
             onClick={() => onSelectTab(NavTab.Settings)}
@@ -271,27 +291,29 @@ export const Layout: React.FC<LayoutProps> = ({
         </footer>
       </div>
 
-      {/* Mobile Fixed Bottom Navigation Bar (56px height = <8% viewport height, >=44px hitboxes) */}
+      {/* Mobile Bottom Navigation */}
       <nav
         aria-label="Mobile Navigation"
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 h-14 bg-white/95 backdrop-blur-md border-t border-slate-200 grid grid-cols-6 items-stretch"
+        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 h-14 bg-white/95 backdrop-blur-md border-t border-slate-200 grid grid-cols-7 items-stretch"
       >
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.tab;
+
           return (
             <button
               key={item.tab}
               type="button"
               onClick={() => onSelectTab(item.tab)}
-              className={`min-h-[44px] flex flex-col items-center justify-center px-1 border-t-2 transition-colors focus-visible:outline-none ${
+              aria-label={item.label}
+              className={`min-h-[44px] flex flex-col items-center justify-center px-0.5 border-t-2 transition-colors focus-visible:outline-none ${
                 isActive
                   ? 'border-emerald-600 text-emerald-700'
                   : 'border-transparent text-slate-500 hover:text-slate-900'
               }`}
             >
               <Icon className="w-4 h-4 shrink-0" />
-              <span className="text-[10px] font-medium tracking-tight mt-1 whitespace-nowrap truncate max-w-full">
+              <span className="text-[9px] font-medium tracking-tight mt-1 whitespace-nowrap truncate max-w-full">
                 {item.mobileLabel}
               </span>
             </button>

@@ -36,6 +36,9 @@ export default function PricingView() {
     try {
       const token = import.meta.env.VITE_PADDLE_CLIENT_TOKEN?.trim();
 
+      // Diagnostic: logs only whether the token exists, never the token itself.
+      console.log("Paddle token available:", Boolean(token));
+
       if (!token) {
         showError(
           "Paddle client token is missing. Check VITE_PADDLE_CLIENT_TOKEN in Faable environment variables, then redeploy."
@@ -112,8 +115,6 @@ export default function PricingView() {
     return () => {
       cancelled = true;
       if (timeoutId !== undefined) window.clearTimeout(timeoutId);
-      script?.removeEventListener("load", () => {});
-      script?.removeEventListener("error", () => {});
     };
   }, []);
 

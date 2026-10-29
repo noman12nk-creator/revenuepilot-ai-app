@@ -12,6 +12,7 @@ export enum NavTab {
   Leads = 'leads',
   FollowUp = 'followup',
   Advisor = 'advisor',
+  Pricing = 'pricing',
   Settings = 'settings',
 }
 

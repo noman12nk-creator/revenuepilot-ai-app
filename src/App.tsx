@@ -598,6 +598,21 @@ export default function App() {
     handleEnterDemoMode(DEFAULT_PRESET);
   };
 
+  // Public pricing page: available without signing in.
+  if (window.location.pathname.startsWith('/pricing')) {
+    return (
+      <PricingView
+        userEmail={currentUser?.email}
+        userId={currentUser?.uid}
+        isAuthenticated={Boolean(currentUser?.emailVerified)}
+        onNavigateHome={() => {
+          window.location.href = '/';
+        }}
+        onEnterDemoMode={() => handleEnterDemoMode(DEFAULT_PRESET)}
+      />
+    );
+  }
+
   if (!authReady) {
     return (
       <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center gap-3 px-4">
@@ -713,7 +728,15 @@ export default function App() {
           <AdvisorView settings={settings} metrics={metrics} leads={leads} />
         )}
 
-        {activeTab === NavTab.Pricing && <PricingView />}
+        {activeTab === NavTab.Pricing && (
+          <PricingView
+            userEmail={currentUser?.email}
+            userId={currentUser?.uid}
+            isAuthenticated={Boolean(currentUser?.emailVerified)}
+            onNavigateHome={() => setActiveTab(NavTab.Dashboard)}
+            onEnterDemoMode={() => handleEnterDemoMode(DEFAULT_PRESET)}
+          />
+        )}
 
         {activeTab === NavTab.Settings && (
           <SettingsView

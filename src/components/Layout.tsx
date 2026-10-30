@@ -204,7 +204,7 @@ export const Layout: React.FC<LayoutProps> = ({
           )}
         </div>
 
-        {/* Legal Links */}
+        {/* Legal Links and Contact Support */}
         <div className="px-6 py-3 border-t border-white/10 text-xs space-y-2">
           <button
             type="button"
@@ -229,6 +229,13 @@ export const Layout: React.FC<LayoutProps> = ({
           >
             Refund Policy
           </button>
+
+          <a
+            href="mailto:revenuepilotai.support@gmail.com?subject=RevenuePilot%20AI%20Support"
+            className="block text-slate-400 hover:text-white transition-colors"
+          >
+            Contact Support
+          </a>
         </div>
       </aside>
 

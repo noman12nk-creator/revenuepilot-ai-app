@@ -114,7 +114,11 @@ export const Layout: React.FC<LayoutProps> = ({
               <button
                 key={item.tab}
                 type="button"
-                onClick={() => onSelectTab(item.tab)}
+              onClick={() =>
+  item.tab === NavTab.Pricing
+    ? onNavigatePublic('/pricing')
+    : onSelectTab(item.tab)
+}
                 className={`w-full min-h-[42px] px-3 py-2 rounded-lg flex items-center justify-between gap-3 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
                   isActive
                     ? 'bg-white/12 text-white'

@@ -1,0 +1,319 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 1: Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Security Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidIndustry(val) {
+      return val is string && val.size() >= 1 && val.size() <= 60 && (
+        val == 'Cleaning Services' ||
+        val == 'Home Maintenance' ||
+        val == 'Salon & Beauty' ||
+        val == 'Repair Services' ||
+        val == 'Appointment Services'
+      );
+    }
+
+    function isValidStage(val) {
+      return val is string && val.size() >= 3 && val.size() <= 20 && (
+        val == 'New' ||
+        val == 'Contacted' ||
+        val == 'Quoted' ||
+        val == 'Won' ||
+        val == 'Lost'
+      );
+    }
+
+    // Master Gate: Verify parent workspace exists and belongs to the authenticated user
+    function isParentWorkspaceOwner(workspaceId) {
+      return exists(/databases/$(database)/documents/workspaces/$(workspaceId)) &&
+        get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.ownerId == request.auth.uid;
+    }
+
+    // Blueprint Validator: Workspace (/workspaces/{workspaceId})
+    function isValidWorkspace(data) {
+      return isSignedIn() &&
+        data.keys().hasAll([
+          'ownerId',
+          'businessName',
+          'ownerName',
+          'industry',
+          'country',
+          'currencyCode',
+          'currencySymbol',
+          'language',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId',
+          'businessName',
+          'ownerName',
+          'industry',
+          'country',
+          'currencyCode',
+          'currencySymbol',
+          'language',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        data.businessName is string && data.businessName.size() >= 1 && data.businessName.size() <= 120 &&
+        data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 120 &&
+        isValidIndustry(data.industry) &&
+        data.country is string && data.country.size() >= 1 && data.country.size() <= 80 &&
+        data.currencyCode is string && data.currencyCode.size() >= 2 && data.currencyCode.size() <= 10 &&
+        data.currencySymbol is string && data.currencySymbol.size() >= 1 && data.currencySymbol.size() <= 10 &&
+        data.language is string && data.language.size() >= 1 && data.language.size() <= 40 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Blueprint Validator: Lead (/workspaces/{workspaceId}/leads/{leadId})
+    function isValidLead(data) {
+      return isSignedIn() &&
+        data.keys().hasAll([
+          'id',
+          'ownerId',
+          'workspaceId',
+          'name',
+          'phone',
+          'email',
+          'serviceName',
+          'stage',
+          'estimatedValue',
+          'inquiryDate',
+          'lastContactedDate',
+          'lastServiceDate',
+          'recurringIntervalDays',
+          'preferredLanguage',
+          'source',
+          'notes',
+          'lostReason',
+          'isSample',
+          'hasDraft',
+          'draftSubject',
+          'draftMessage',
+          'draftLanguage',
+          'draftChannel',
+          'draftSavedDate',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'ownerId',
+          'workspaceId',
+          'name',
+          'phone',
+          'email',
+          'serviceName',
+          'stage',
+          'estimatedValue',
+          'inquiryDate',
+          'lastContactedDate',
+          'lastServiceDate',
+          'recurringIntervalDays',
+          'preferredLanguage',
+          'source',
+          'notes',
+          'lostReason',
+          'isSample',
+          'hasDraft',
+          'draftSubject',
+          'draftMessage',
+          'draftLanguage',
+          'draftChannel',
+          'draftSavedDate',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        isValidId(data.workspaceId) &&
+        data.workspaceId == request.auth.uid &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 140 &&
+        data.phone is string && data.phone.size() <= 60 &&
+        data.email is string && data.email.size() <= 160 &&
+        data.serviceName is string && data.serviceName.size() >= 1 && data.serviceName.size() <= 200 &&
+        isValidStage(data.stage) &&
+        data.estimatedValue is number && data.estimatedValue >= 0 && data.estimatedValue <= 100000000 &&
+        data.inquiryDate is string && data.inquiryDate.size() >= 1 && data.inquiryDate.size() <= 40 &&
+        data.lastContactedDate is string && data.lastContactedDate.size() >= 1 && data.lastContactedDate.size() <= 40 &&
+        data.lastServiceDate is string && data.lastServiceDate.size() <= 40 &&
+        data.recurringIntervalDays is number && data.recurringIntervalDays >= 0 && data.recurringIntervalDays <= 3650 &&
+        data.preferredLanguage is string && data.preferredLanguage.size() >= 1 && data.preferredLanguage.size() <= 40 &&
+        data.source is string && data.source.size() >= 1 && data.source.size() <= 80 &&
+        data.notes is string && data.notes.size() <= 2000 &&
+        data.lostReason is string && data.lostReason.size() <= 300 &&
+        data.isSample is bool &&
+        data.hasDraft is bool &&
+        data.draftSubject is string && data.draftSubject.size() <= 300 &&
+        data.draftMessage is string && data.draftMessage.size() <= 4000 &&
+        data.draftLanguage is string && data.draftLanguage.size() <= 40 &&
+        data.draftChannel is string && data.draftChannel.size() <= 40 &&
+        data.draftSavedDate is string && data.draftSavedDate.size() <= 40 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Collection 1: Isolated Business Workspaces
+    match /workspaces/{workspaceId} {
+      // Allow single-document fetch for workspace initialization check and live sync by owner only
+      allow get: if isVerifiedUser() &&
+        isValidId(workspaceId) &&
+        request.auth.uid == workspaceId &&
+        (resource == null || existing().ownerId == request.auth.uid);
+
+      // Never allow enumerating workspaces across tenants
+      allow list: if false;
+
+      allow create: if isVerifiedUser() &&
+        isValidId(workspaceId) &&
+        request.auth.uid == workspaceId &&
+        isValidWorkspace(incoming()) &&
+        incoming().ownerId == workspaceId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidWorkspace(incoming()) &&
+        isVerifiedUser() &&
+        isValidId(workspaceId) &&
+        request.auth.uid == workspaceId &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          // Action: UpdateWorkspaceSettings
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'businessName',
+            'ownerName',
+            'industry',
+            'country',
+            'currencyCode',
+            'currencySymbol',
+            'language',
+            'updatedAt'
+          ])
+        );
+
+      allow delete: if false;
+
+      // Subcollection 2: Customer Leads within Owner's Workspace
+      match /leads/{leadId} {
+        allow get: if isVerifiedUser() &&
+          isValidId(workspaceId) &&
+          isValidId(leadId) &&
+          request.auth.uid == workspaceId &&
+          existing().ownerId == request.auth.uid &&
+          existing().workspaceId == workspaceId &&
+          isParentWorkspaceOwner(workspaceId);
+
+        // Cost-safe Query Enforcer: evaluates resource.data using automatic single-field index without get()/exists()
+        allow list: if isVerifiedUser() &&
+          request.auth.uid == workspaceId &&
+          existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedUser() &&
+          isValidId(workspaceId) &&
+          isValidId(leadId) &&
+          request.auth.uid == workspaceId &&
+          isValidLead(incoming()) &&
+          incoming().id == leadId &&
+          incoming().workspaceId == workspaceId &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isParentWorkspaceOwner(workspaceId);
+
+        allow update: if isValidLead(incoming()) &&
+          isVerifiedUser() &&
+          isValidId(workspaceId) &&
+          isValidId(leadId) &&
+          request.auth.uid == workspaceId &&
+          existing().ownerId == request.auth.uid &&
+          existing().workspaceId == workspaceId &&
+          incoming().id == existing().id &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().inquiryDate == existing().inquiryDate &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            // Action 1: Pipeline Stage & Contact Date Quick Update
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'stage',
+              'lastContactedDate',
+              'lastServiceDate',
+              'updatedAt'
+            ]) ||
+            // Action 2: Save AI Follow-Up Draft & Mark Contacted
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'stage',
+              'lastContactedDate',
+              'hasDraft',
+              'draftSubject',
+              'draftMessage',
+              'draftLanguage',
+              'draftChannel',
+              'draftSavedDate',
+              'updatedAt'
+            ]) ||
+            // Action 3: Edit Full Customer Lead Details via LeadModal
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name',
+              'phone',
+              'email',
+              'serviceName',
+              'stage',
+              'estimatedValue',
+              'lastContactedDate',
+              'lastServiceDate',
+              'recurringIntervalDays',
+              'preferredLanguage',
+              'source',
+              'notes',
+              'lostReason',
+              'isSample',
+              'updatedAt'
+            ])
+          ) &&
+          isParentWorkspaceOwner(workspaceId);
+
+        allow delete: if isVerifiedUser() &&
+          isValidId(workspaceId) &&
+          isValidId(leadId) &&
+          request.auth.uid == workspaceId &&
+          existing().ownerId == request.auth.uid &&
+          existing().workspaceId == workspaceId &&
+          isParentWorkspaceOwner(workspaceId);
+      }
+    }
+  }
+}

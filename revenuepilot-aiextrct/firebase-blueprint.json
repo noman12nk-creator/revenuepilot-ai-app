@@ -1,0 +1,290 @@
+{
+  "entities": {
+    "Workspace": {
+      "title": "Workspace",
+      "description": "Private business workspace configuration and localization settings owned by a single authenticated user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the workspace owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "businessName": {
+          "type": "string",
+          "description": "Display name of the service business.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "ownerName": {
+          "type": "string",
+          "description": "Owner or sender name used in customer follow-ups.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "industry": {
+          "type": "string",
+          "description": "Primary small service business category.",
+          "enum": [
+            "Cleaning Services",
+            "Home Maintenance",
+            "Salon & Beauty",
+            "Repair Services",
+            "Appointment Services"
+          ],
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "country": {
+          "type": "string",
+          "description": "Country or region where the business operates.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "currencyCode": {
+          "type": "string",
+          "description": "ISO currency code used for pipeline metrics.",
+          "minLength": 2,
+          "maxLength": 10
+        },
+        "currencySymbol": {
+          "type": "string",
+          "description": "Currency symbol displayed in metrics and AI prompts.",
+          "minLength": 1,
+          "maxLength": 10
+        },
+        "language": {
+          "type": "string",
+          "description": "Default workspace and AI output language.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the workspace was initialized."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the workspace settings were last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "businessName",
+        "ownerName",
+        "industry",
+        "country",
+        "currencyCode",
+        "currencySymbol",
+        "language",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Lead": {
+      "title": "Lead",
+      "description": "Private customer inquiry, pipeline opportunity, recurring service history, and saved follow-up draft belonging to a workspace.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Document identifier of the customer lead.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the lead owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workspaceId": {
+          "type": "string",
+          "description": "Parent workspace ID matching the owner's UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Exact stored customer name including accents.",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "phone": {
+          "type": "string",
+          "description": "Customer phone or WhatsApp number.",
+          "minLength": 0,
+          "maxLength": 60
+        },
+        "email": {
+          "type": "string",
+          "description": "Customer email address.",
+          "minLength": 0,
+          "maxLength": 160
+        },
+        "serviceName": {
+          "type": "string",
+          "description": "Requested or completed service description.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "stage": {
+          "type": "string",
+          "description": "Current sales pipeline stage.",
+          "enum": [
+            "New",
+            "Contacted",
+            "Quoted",
+            "Won",
+            "Lost"
+          ],
+          "minLength": 3,
+          "maxLength": 20
+        },
+        "estimatedValue": {
+          "type": "number",
+          "description": "Estimated or quoted revenue value in workspace currency."
+        },
+        "inquiryDate": {
+          "type": "string",
+          "description": "ISO date-time when the customer inquiry entered the pipeline.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "lastContactedDate": {
+          "type": "string",
+          "description": "ISO date-time when the business last contacted this customer.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "lastServiceDate": {
+          "type": "string",
+          "description": "ISO date-time of last completed service, or empty string if none.",
+          "minLength": 0,
+          "maxLength": 40
+        },
+        "recurringIntervalDays": {
+          "type": "number",
+          "description": "Recurring booking cycle in days, or 0 when non-recurring."
+        },
+        "preferredLanguage": {
+          "type": "string",
+          "description": "Customer's preferred communication language.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "source": {
+          "type": "string",
+          "description": "Acquisition channel (e.g., Google Search, Website Form, Referral).",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "notes": {
+          "type": "string",
+          "description": "Context notes about the customer or service.",
+          "minLength": 0,
+          "maxLength": 2000
+        },
+        "lostReason": {
+          "type": "string",
+          "description": "Optional reason when stage is Lost, or empty string.",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "isSample": {
+          "type": "boolean",
+          "description": "Indicates whether this lead originated from a demo industry preset."
+        },
+        "hasDraft": {
+          "type": "boolean",
+          "description": "Indicates whether a follow-up draft is saved for this customer."
+        },
+        "draftSubject": {
+          "type": "string",
+          "description": "Saved follow-up subject line or empty string.",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "draftMessage": {
+          "type": "string",
+          "description": "Saved follow-up message body or empty string.",
+          "minLength": 0,
+          "maxLength": 4000
+        },
+        "draftLanguage": {
+          "type": "string",
+          "description": "Language of the saved follow-up draft or empty string.",
+          "minLength": 0,
+          "maxLength": 40
+        },
+        "draftChannel": {
+          "type": "string",
+          "description": "Delivery channel of the saved draft or empty string.",
+          "minLength": 0,
+          "maxLength": 40
+        },
+        "draftSavedDate": {
+          "type": "string",
+          "description": "ISO date-time when the follow-up draft was saved or empty string.",
+          "minLength": 0,
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the lead document was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the lead document was last updated."
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "workspaceId",
+        "name",
+        "phone",
+        "email",
+        "serviceName",
+        "stage",
+        "estimatedValue",
+        "inquiryDate",
+        "lastContactedDate",
+        "lastServiceDate",
+        "recurringIntervalDays",
+        "preferredLanguage",
+        "source",
+        "notes",
+        "lostReason",
+        "isSample",
+        "hasDraft",
+        "draftSubject",
+        "draftMessage",
+        "draftLanguage",
+        "draftChannel",
+        "draftSavedDate",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/workspaces/{workspaceId}": {
+      "schema": "Workspace",
+      "description": "Stores each authenticated user's isolated business profile and localization settings, keyed by user UID."
+    },
+    "/workspaces/{workspaceId}/leads/{leadId}": {
+      "schema": "Lead",
+      "description": "Stores customer leads, revenue recovery details, and follow-up drafts isolated within the owner's workspace."
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "RevenuePilot AI",
+  "description": "Intelligent AI business assistant helping small service businesses manage customer inquiries, recover missed sales opportunities, and grow recurring revenue.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -18,6 +18,7 @@ import ownerAvatar from '../assets/images/owner_profile_avatar_1793243651819.jpg
 interface LayoutProps {
   activeTab: NavTab;
   onSelectTab: (tab: NavTab) => void;
+  onNavigatePublic: (path: string) => void;
   onAddLead: () => void;
   opportunitiesCount: number;
   leadsCount: number;
@@ -47,6 +48,7 @@ const NAV_ITEMS: Array<{
 export const Layout: React.FC<LayoutProps> = ({
   activeTab,
   onSelectTab,
+  onNavigatePublic,
   onAddLead,
   opportunitiesCount,
   leadsCount,
@@ -200,6 +202,33 @@ export const Layout: React.FC<LayoutProps> = ({
               <LogOut className="w-3.5 h-3.5 shrink-0" />
             </button>
           )}
+        </div>
+
+        {/* Legal Links */}
+        <div className="px-6 py-3 border-t border-white/10 text-xs space-y-2">
+          <button
+            type="button"
+            onClick={() => onNavigatePublic('/terms')}
+            className="block text-slate-400 hover:text-white transition-colors"
+          >
+            Terms of Service
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigatePublic('/privacy')}
+            className="block text-slate-400 hover:text-white transition-colors"
+          >
+            Privacy Policy
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigatePublic('/refund')}
+            className="block text-slate-400 hover:text-white transition-colors"
+          >
+            Refund Policy
+          </button>
         </div>
       </aside>
 

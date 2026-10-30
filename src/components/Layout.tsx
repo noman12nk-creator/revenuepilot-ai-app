@@ -230,12 +230,13 @@ export const Layout: React.FC<LayoutProps> = ({
             Refund Policy
           </button>
 
-          <a
-            href="mailto:revenuepilotai.support@gmail.com?subject=RevenuePilot%20AI%20Support"
-            className="block text-slate-400 hover:text-white transition-colors"
-          >
-            Contact Support
-          </a>
+         <button
+  type="button"
+  onClick={() => onNavigatePublic('/contact-support')}
+  className="block text-slate-400 hover:text-white transition-colors"
+>
+  Contact Support
+</button>
         </div>
       </aside>
 

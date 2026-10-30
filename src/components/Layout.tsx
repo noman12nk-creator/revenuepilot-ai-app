@@ -204,7 +204,7 @@ export const Layout: React.FC<LayoutProps> = ({
           )}
         </div>
 
-        {/* Legal Links and Contact Support */}
+        {/* Legal Links, About Us and Contact Support */}
         <div className="px-6 py-3 border-t border-white/10 text-xs space-y-2">
           <button
             type="button"
@@ -230,13 +230,21 @@ export const Layout: React.FC<LayoutProps> = ({
             Refund Policy
           </button>
 
-         <button
-  type="button"
-  onClick={() => onNavigatePublic('/contact-support')}
-  className="block text-slate-400 hover:text-white transition-colors"
->
-  Contact Support
-</button>
+          <button
+            type="button"
+            onClick={() => onNavigatePublic('/about-us')}
+            className="block text-slate-400 hover:text-white transition-colors"
+          >
+            About Us
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigatePublic('/contact-support')}
+            className="block text-slate-400 hover:text-white transition-colors"
+          >
+            Contact Support
+          </button>
         </div>
       </aside>
 

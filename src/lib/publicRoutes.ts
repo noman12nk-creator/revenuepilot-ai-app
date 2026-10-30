@@ -3,7 +3,8 @@ export type PublicRoute =
   | 'terms'
   | 'privacy'
   | 'refund'
-  | 'contact-support';
+  | 'contact-support'
+  | 'about-us';
 
 const PUBLIC_ROUTES: readonly PublicRoute[] = [
   'pricing',
@@ -11,6 +12,7 @@ const PUBLIC_ROUTES: readonly PublicRoute[] = [
   'privacy',
   'refund',
   'contact-support',
+  'about-us',
 ];
 
 function matchRouteToken(value: string): PublicRoute | null {
@@ -92,6 +94,9 @@ export function getPublicPageTitle(route: PublicRoute | null): string {
 
     case 'contact-support':
       return 'Contact Support — RevenuePilot AI';
+
+    case 'about-us':
+      return 'About Us — RevenuePilot AI';
 
     default:
       return 'RevenuePilot AI';

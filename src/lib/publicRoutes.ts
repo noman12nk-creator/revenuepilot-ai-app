@@ -1,4 +1,5 @@
 export type PublicRoute =
+  | 'home'
   | 'pricing'
   | 'terms'
   | 'privacy'
@@ -7,6 +8,7 @@ export type PublicRoute =
   | 'about-us';
 
 const PUBLIC_ROUTES: readonly PublicRoute[] = [
+  'home',
   'pricing',
   'terms',
   'privacy',
@@ -65,6 +67,9 @@ export function resolvePublicRoute(
     if (matched) {
       return matched;
     }
+  }
+  if (normalizedPath === '') {
+    return 'home';
   }
 
   return null;

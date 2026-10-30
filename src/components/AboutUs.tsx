@@ -89,10 +89,45 @@ export default function AboutUs({ onNavigate }: AboutUsProps) {
           </button>
         </div>
       </main>
+<footer className="border-t border-slate-800 px-6 py-8 text-center text-sm text-slate-500">
+  <p>
+    © {new Date().getFullYear()} RevenuePilot AI. All rights reserved.
+  </p>
 
-      <footer className="border-t border-slate-800 px-6 py-6 text-center text-sm text-slate-500">
-        © {new Date().getFullYear()} RevenuePilot AI. All rights reserved.
-      </footer>
+  <nav className="mt-4 flex flex-wrap justify-center gap-x-6 gap-y-3">
+    <button
+      type="button"
+      onClick={() => onNavigate?.('/terms')}
+      className="transition hover:text-white"
+    >
+      Terms of Service
+    </button>
+
+    <button
+      type="button"
+      onClick={() => onNavigate?.('/privacy')}
+      className="transition hover:text-white"
+    >
+      Privacy Policy
+    </button>
+
+    <button
+      type="button"
+      onClick={() => onNavigate?.('/refund')}
+      className="transition hover:text-white"
+    >
+      Refund Policy
+    </button>
+
+    <button
+      type="button"
+      onClick={() => onNavigate?.('/contact-support')}
+      className="transition hover:text-white"
+    >
+      Contact Us
+    </button>
+  </nav>
+</footer>
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { Briefcase } from 'lucide-react';
 import { AdvisorView } from './components/AdvisorView';
 import { AuthView } from './components/AuthView';
 import ContactSupport from './components/ContactSupport';
+import AboutUs from './components/AboutUs';
 import { DashboardView } from './components/DashboardView';
 import { FollowUpView } from './components/FollowUpView';
 import { Layout } from './components/Layout';
@@ -751,6 +752,10 @@ export default function App() {
 
   if (activePublicRoute === 'contact-support') {
     return <ContactSupport />;
+  }
+
+  if (activePublicRoute === 'about-us') {
+    return <AboutUs onNavigate={navigateTo} />;
   }
 
   if (

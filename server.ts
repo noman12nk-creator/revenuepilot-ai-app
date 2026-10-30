@@ -1,14 +1,18 @@
 import "dotenv/config";
 import express from "express";
 import type { NextFunction, Request, Response } from "express";
+import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { GoogleGenAI, Type } from "@google/genai";
 import { createRemoteJWKSet, jwtVerify } from "jose";
-import firebaseConfig from "./firebase-applet-config.json" with { type: "json" };
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+const firebaseConfig = JSON.parse(
+  fs.readFileSync(path.resolve(__dirname, "firebase-applet-config.json"), "utf-8")
+) as { projectId: string };
 
 const MODEL_NAME = "gemini-3.1-flash-lite";
 const AI_REQUEST_TIMEOUT_MS = 20000;
@@ -272,6 +276,73 @@ async function startServer() {
 
   app.get("/api/health", (_req: Request, res: Response) => {
     res.json({ status: "ok" });
+  });
+
+  // Public read-only Paddle client checkout config (never exposes secret pdl_ API keys or GEMINI_API_KEY)
+  app.get("/api/billing/config", (_req: Request, res: Response) => {
+    const rawToken = (
+      process.env.VITE_PADDLE_CLIENT_TOKEN ||
+      process.env.PADDLE_CLIENT_TOKEN ||
+      process.env.NEXT_PUBLIC_PADDLE_CLIENT_TOKEN ||
+      ""
+    ).trim();
+    const safeClientToken =
+      rawToken &&
+      !rawToken.startsWith("pdl_") &&
+      !rawToken.startsWith("MY_")
+        ? rawToken
+        : "";
+
+    const rawSellerId = (
+      process.env.VITE_PADDLE_SELLER_ID ||
+      process.env.PADDLE_SELLER_ID ||
+      process.env.NEXT_PUBLIC_PADDLE_SELLER_ID ||
+      ""
+    ).trim();
+    const numericSeller = Number(rawSellerId);
+    const sellerId =
+      rawSellerId && Number.isInteger(numericSeller) && numericSeller > 0
+        ? numericSeller
+        : null;
+
+    const rawEnv = (
+      process.env.VITE_PADDLE_ENVIRONMENT ||
+      process.env.PADDLE_ENVIRONMENT ||
+      process.env.NEXT_PUBLIC_PADDLE_ENV ||
+      ""
+    )
+      .trim()
+      .toLowerCase();
+    const environment =
+      rawEnv === "sandbox" || safeClientToken.startsWith("test_")
+        ? "sandbox"
+        : "production";
+
+    const monthlyPriceId = (
+      process.env.VITE_PADDLE_MONTHLY_PRICE_ID ||
+      process.env.PADDLE_MONTHLY_PRICE_ID ||
+      process.env.PADDLE_PRICE_ID_MONTHLY ||
+      process.env.NEXT_PUBLIC_PADDLE_MONTHLY_PRICE_ID ||
+      ""
+    ).trim();
+    const annualPriceId = (
+      process.env.VITE_PADDLE_ANNUAL_PRICE_ID ||
+      process.env.PADDLE_ANNUAL_PRICE_ID ||
+      process.env.VITE_PADDLE_YEARLY_PRICE_ID ||
+      process.env.PADDLE_YEARLY_PRICE_ID ||
+      process.env.PADDLE_PRICE_ID_ANNUAL ||
+      process.env.PADDLE_PRICE_ID_YEARLY ||
+      process.env.NEXT_PUBLIC_PADDLE_ANNUAL_PRICE_ID ||
+      ""
+    ).trim();
+
+    res.json({
+      clientToken: safeClientToken,
+      ...(sellerId ? { sellerId } : {}),
+      environment,
+      monthlyPriceId: monthlyPriceId.startsWith("MY_") ? "" : monthlyPriceId,
+      annualPriceId: annualPriceId.startsWith("MY_") ? "" : annualPriceId,
+    });
   });
 
   // Require a valid, verified Firebase ID token for all server-side Gemini AI endpoints
@@ -978,9 +1049,27 @@ Write your response in ${business?.language || "English"}.`;
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(__dirname, "dist");
-    app.use(express.static(distPath));
+    const indexHtmlPath = path.join(distPath, "index.html");
+    app.use(express.static(distPath, { index: false }));
+    app.get(
+      [
+        "/pricing",
+        "/pricing/*",
+        "/terms",
+        "/terms/*",
+        "/privacy",
+        "/privacy/*",
+        "/refund",
+        "/refund/*",
+      ],
+      (_req: Request, res: Response) => {
+        res.setHeader("Cache-Control", "no-cache");
+        res.status(200).sendFile(indexHtmlPath);
+      }
+    );
     app.get("*", (_req: Request, res: Response) => {
-      res.sendFile(path.join(distPath, "index.html"));
+      res.setHeader("Cache-Control", "no-cache");
+      res.status(200).sendFile(indexHtmlPath);
     });
   }
 

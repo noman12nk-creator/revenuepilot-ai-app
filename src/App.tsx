@@ -733,7 +733,9 @@ export default function App() {
   const isAuthenticatedOrDemo = Boolean(
     (currentUser && currentUser.emailVerified) || isDemoMode
   );
-
+if (activePublicRoute === 'home') {
+  return <AboutUs onNavigate={navigateTo} />;
+}
   if (activePublicRoute === 'pricing') {
     return (
       <PricingView

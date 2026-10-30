@@ -1,19 +1,27 @@
-export type PublicRoute = 'pricing' | 'terms' | 'privacy' | 'refund';
+export type PublicRoute =
+  | 'pricing'
+  | 'terms'
+  | 'privacy'
+  | 'refund'
+  | 'contact-support';
 
 const PUBLIC_ROUTES: readonly PublicRoute[] = [
   'pricing',
   'terms',
   'privacy',
   'refund',
+  'contact-support',
 ];
 
 function matchRouteToken(value: string): PublicRoute | null {
   const cleaned = value.trim().toLowerCase();
+
   for (const route of PUBLIC_ROUTES) {
     if (cleaned === route) {
       return route;
     }
   }
+
   return null;
 }
 
@@ -23,6 +31,7 @@ export function resolvePublicRoute(
   search = ''
 ): PublicRoute | null {
   const normalizedPath = pathname.replace(/\/+$/, '').toLowerCase();
+
   for (const route of PUBLIC_ROUTES) {
     if (
       normalizedPath === `/${route}` ||
@@ -33,6 +42,7 @@ export function resolvePublicRoute(
   }
 
   const normalizedHash = hash.replace(/\/+$/, '').toLowerCase();
+
   for (const route of PUBLIC_ROUTES) {
     if (
       normalizedHash === `#/${route}` ||
@@ -45,9 +55,11 @@ export function resolvePublicRoute(
 
   if (search) {
     const params = new URLSearchParams(search);
+
     const matched = matchRouteToken(
       params.get('page') || params.get('view') || ''
     );
+
     if (matched) {
       return matched;
     }
@@ -68,12 +80,19 @@ export function getPublicPageTitle(route: PublicRoute | null): string {
   switch (route) {
     case 'pricing':
       return 'Pricing — RevenuePilot AI';
+
     case 'terms':
       return 'Terms of Service — RevenuePilot AI';
+
     case 'privacy':
       return 'Privacy Policy — RevenuePilot AI';
+
     case 'refund':
       return 'Refund Policy — RevenuePilot AI';
+
+    case 'contact-support':
+      return 'Contact Support — RevenuePilot AI';
+
     default:
       return 'RevenuePilot AI';
   }

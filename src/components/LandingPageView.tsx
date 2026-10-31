@@ -491,6 +491,15 @@ const handleSelectPlan = (plan: 'monthly' | 'annual') => {
       : 'https://buy.polar.sh/polar_cl_4XvAhYKFJeSHDzk9gYrO1PnAMc8NijjoS1YjW1XJ4Vx'
   );
 };
+  useEffect(() => {
+  const resetLoading = () => setLoadingPlan(null);
+
+  window.addEventListener('pageshow', resetLoading);
+
+  return () => {
+    window.removeEventListener('pageshow', resetLoading);
+  };
+}, []);
   const currentModule =
     WORKSPACE_MODULES.find((m) => m.key === activeModule) ||
     WORKSPACE_MODULES[0];

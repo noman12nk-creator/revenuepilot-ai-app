@@ -491,26 +491,14 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
     }
   };
 
-  const handleSelectPlan = async (plan: SubscriptionPlanInterval) => {
-    setLoadingPlan(plan);
-    setCheckoutNotice(null);
-    try {
-      const result = await openPaddlePlanCheckout({
-        plan,
-        customerEmail: userEmail,
-        userId,
-      });
-      if (!result.opened) {
-        setCheckoutNotice({
-          plan,
-          message: result.error,
-        });
-      }
-    } finally {
-      setLoadingPlan(null);
-    }
-  };
-
+ const handleSelectPlan = (plan: SubscriptionPlanInterval) => {
+  setLoadingPlan(plan);
+  window.location.assign(
+    plan === 'annual'
+      ? 'https://buy.polar.sh/polar_cl_018wvce7Fke1k4KQWYsq7eEKd2qLIViUjTZFH2YQhfm'
+      : 'https://buy.polar.sh/polar_cl_4XvAhYKFJeSHDzk9gYrO1PnAMc8NijjoS1YjW1XJ4Vx'
+  );
+};
   const currentModule =
     WORKSPACE_MODULES.find((m) => m.key === activeModule) ||
     WORKSPACE_MODULES[0];

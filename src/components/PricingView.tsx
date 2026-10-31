@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -6,11 +6,15 @@ import {
   Check,
   ShieldCheck,
 } from 'lucide-react';
-import {
-  SubscriptionPlanInterval,
-  openPaddlePlanCheckout,
-  preloadPaddleCheckout,
-} from '../lib/paddle';
+
+type SubscriptionPlanInterval = 'monthly' | 'annual';
+
+const POLAR_CHECKOUT_URLS: Record<SubscriptionPlanInterval, string> = {
+  monthly:
+    'https://buy.polar.sh/polar_cl_4XvAhYKFJeSHDzk9gYrO1PnAMc8NijjoS1YjW1XJ4Vx',
+  annual:
+    'https://buy.polar.sh/polar_cl_018wvce7Fke1k4KQWYsq7eEKd2qLIViUjTZFH2YQhfm',
+};
 
 interface PricingViewProps {
   userEmail?: string | null;
@@ -69,43 +73,32 @@ const FAQ_ITEMS = [
     question:
       'What is the difference between the $19 Monthly and $190 Annual plans?',
     answer:
-      'Both plans include complete, unrestricted access to every RevenuePilot AI feature, including unlimited customer lead tracking, live AI briefings, 10-language follow-up generation, and multi-device Cloud Firestore sync. Choosing Annual ($190/year) saves $38 per year—equivalent to 2 months free compared to monthly billing.',
+      'Both plans include complete access to every RevenuePilot AI feature, including customer lead tracking, AI briefings, 10-language follow-up generation, and multi-device Cloud Firestore sync. Choosing Annual ($190/year) saves $38 per year compared with paying $19 every month.',
   },
   {
     question: 'Do I need to sign in before viewing plans or starting checkout?',
     answer:
-      'No. This pricing page at /pricing is publicly accessible directly by URL without signing in, and you can launch secure Paddle checkout directly from either plan.',
+      'The pricing page is designed to be publicly accessible. You can select either plan and continue to its Polar hosted checkout page without signing in first.',
   },
   {
     question: 'How are billing, taxes, and invoices handled?',
     answer:
-      'All subscriptions are processed securely through Paddle as our Merchant of Record. Applicable local sales tax or VAT is calculated transparently during checkout, and itemized tax-compliant receipts are delivered automatically by email.',
+      'Checkout and billing are handled through Polar according to the configured product and payment settings. Applicable taxes, receipts, and invoice details are subject to Polar checkout and account configuration.',
   },
   {
     question: 'Can I cancel my subscription at any time?',
     answer:
-      'Yes. Both Monthly and Annual subscriptions can be cancelled at any time with no cancellation fee. Your workspace remains active through the end of your current paid billing period and will not renew afterward.',
+      'Cancellation options and the end date of subscription access depend on the subscription and billing settings configured for the product. Review the terms presented during checkout.',
   },
 ];
 
 const PricingView: React.FC<PricingViewProps> = ({
-  userEmail,
-  userId,
   isAuthenticated,
   onNavigateHome,
   onEnterDemoMode,
 }) => {
   const [loadingPlan, setLoadingPlan] =
     useState<SubscriptionPlanInterval | null>(null);
-
-  const [checkoutNotice, setCheckoutNotice] = useState<{
-    plan: SubscriptionPlanInterval;
-    message?: string;
-  } | null>(null);
-
-  useEffect(() => {
-    void preloadPaddleCheckout();
-  }, []);
 
   const handleHomeLinkClick = (
     e: React.MouseEvent<HTMLAnchorElement>
@@ -122,36 +115,9 @@ const PricingView: React.FC<PricingViewProps> = ({
     }
   };
 
-  const handleSelectPlan = async (
-    plan: SubscriptionPlanInterval
-  ) => {
+  const handleSelectPlan = (plan: SubscriptionPlanInterval) => {
     setLoadingPlan(plan);
-    setCheckoutNotice(null);
-
-    try {
-      const result = await openPaddlePlanCheckout({
-        plan,
-        customerEmail: userEmail,
-        userId,
-      });
-
-      if (!result.opened) {
-        setCheckoutNotice({
-          plan,
-          message: result.error,
-        });
-      }
-    } catch (error) {
-      setCheckoutNotice({
-        plan,
-        message:
-          error instanceof Error
-            ? error.message
-            : 'Checkout could not be opened. Please try again.',
-      });
-    } finally {
-      setLoadingPlan(null);
-    }
+    window.location.assign(POLAR_CHECKOUT_URLS[plan]);
   };
 
   return (
@@ -170,18 +136,27 @@ const PricingView: React.FC<PricingViewProps> = ({
             aria-label="Pricing Page Navigation"
             className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-600"
           >
-            <a href="#plans" className="hover:text-[#0B192C] whitespace-nowrap">
+            <a
+              href="#plans"
+              className="hover:text-[#0B192C] whitespace-nowrap"
+            >
               Plans
             </a>
+
             <a
               href="#capabilities"
               className="hover:text-[#0B192C] whitespace-nowrap"
             >
               Capabilities
             </a>
-            <a href="#faq" className="hover:text-[#0B192C] whitespace-nowrap">
+
+            <a
+              href="#faq"
+              className="hover:text-[#0B192C] whitespace-nowrap"
+            >
               Billing FAQ
             </a>
+
             <a
               href="/"
               onClick={handleHomeLinkClick}
@@ -234,52 +209,6 @@ const PricingView: React.FC<PricingViewProps> = ({
             </p>
           </div>
 
-          {checkoutNotice && (
-            <div
-              role="status"
-              className="mt-8 p-4 sm:p-5 rounded-xl bg-white border border-emerald-300 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-            >
-              <div className="space-y-1">
-                <p className="text-sm font-semibold text-[#0B192C]">
-                  {checkoutNotice.plan === 'annual'
-                    ? 'Annual Plan ($190/year) selected'
-                    : 'Monthly Plan ($19/month) selected'}
-                </p>
-
-                <p className="text-xs sm:text-sm text-slate-600">
-                  {checkoutNotice.message ||
-                    'Checkout could not be opened. Please try again.'}
-                </p>
-              </div>
-
-              <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() =>
-                    void handleSelectPlan(checkoutNotice.plan)
-                  }
-                  disabled={loadingPlan !== null}
-                  className="min-h-[40px] px-4 py-2 border border-slate-200 hover:bg-slate-50 text-slate-800 text-sm font-medium rounded-lg disabled:opacity-60"
-                >
-                  Retry Checkout
-                </button>
-
-                <a
-                  href="/"
-                  onClick={handleHomeLinkClick}
-                  className="min-h-[40px] px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium rounded-lg inline-flex items-center gap-2"
-                >
-                  <span>
-                    {isAuthenticated
-                      ? 'Return to Workspace'
-                      : 'Continue to Account'}
-                  </span>
-                  <ArrowRight className="w-4 h-4" />
-                </a>
-              </div>
-            </div>
-          )}
-
           <div className="mt-10 grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-8 items-stretch">
             <article className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 flex flex-col justify-between">
               <div>
@@ -288,6 +217,7 @@ const PricingView: React.FC<PricingViewProps> = ({
                     <h2 className="font-display text-xl font-bold text-[#0B192C]">
                       Monthly Plan
                     </h2>
+
                     <p className="mt-1 text-sm text-slate-500">
                       Flexible month-to-month access for active service teams
                     </p>
@@ -302,6 +232,7 @@ const PricingView: React.FC<PricingViewProps> = ({
                   <span className="font-mono text-4xl sm:text-5xl font-bold tracking-tight text-[#0B192C]">
                     $19
                   </span>
+
                   <span className="text-sm font-medium text-slate-500">
                     USD / month
                   </span>
@@ -313,7 +244,10 @@ const PricingView: React.FC<PricingViewProps> = ({
 
                 <ul className="mt-7 space-y-3.5 text-sm text-slate-700">
                   {PLAN_FEATURES.map((feature) => (
-                    <li key={feature} className="flex items-start gap-3">
+                    <li
+                      key={feature}
+                      className="flex items-start gap-3"
+                    >
                       <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
                       <span className="leading-snug">{feature}</span>
                     </li>
@@ -325,7 +259,7 @@ const PricingView: React.FC<PricingViewProps> = ({
                 <button
                   type="button"
                   disabled={loadingPlan !== null}
-                  onClick={() => void handleSelectPlan('monthly')}
+                  onClick={() => handleSelectPlan('monthly')}
                   className="w-full min-h-[46px] px-5 py-2.5 bg-[#0B192C] hover:bg-slate-800 disabled:opacity-60 text-white text-sm font-semibold rounded-lg inline-flex items-center justify-center gap-2"
                 >
                   <span>
@@ -333,6 +267,7 @@ const PricingView: React.FC<PricingViewProps> = ({
                       ? 'Opening Checkout...'
                       : 'Subscribe Monthly — $19/mo'}
                   </span>
+
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </div>
@@ -345,6 +280,7 @@ const PricingView: React.FC<PricingViewProps> = ({
                     <h2 className="font-display text-xl font-bold text-white">
                       Annual Plan
                     </h2>
+
                     <p className="mt-1 text-sm text-slate-300">
                       Year-round pipeline tracking with 2 months free
                     </p>
@@ -359,6 +295,7 @@ const PricingView: React.FC<PricingViewProps> = ({
                   <span className="font-mono text-4xl sm:text-5xl font-bold tracking-tight text-white">
                     $190
                   </span>
+
                   <span className="text-sm font-medium text-slate-300">
                     USD / year
                   </span>
@@ -370,7 +307,10 @@ const PricingView: React.FC<PricingViewProps> = ({
 
                 <ul className="mt-7 space-y-3.5 text-sm text-slate-200">
                   {PLAN_FEATURES.map((feature) => (
-                    <li key={feature} className="flex items-start gap-3">
+                    <li
+                      key={feature}
+                      className="flex items-start gap-3"
+                    >
                       <Check className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
                       <span className="leading-snug">{feature}</span>
                     </li>
@@ -382,7 +322,7 @@ const PricingView: React.FC<PricingViewProps> = ({
                 <button
                   type="button"
                   disabled={loadingPlan !== null}
-                  onClick={() => void handleSelectPlan('annual')}
+                  onClick={() => handleSelectPlan('annual')}
                   className="w-full min-h-[46px] px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white text-sm font-semibold rounded-lg inline-flex items-center justify-center gap-2"
                 >
                   <span>
@@ -390,6 +330,7 @@ const PricingView: React.FC<PricingViewProps> = ({
                       ? 'Opening Checkout...'
                       : 'Subscribe Annually — $190/yr'}
                   </span>
+
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </div>
@@ -399,9 +340,10 @@ const PricingView: React.FC<PricingViewProps> = ({
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500 px-1">
             <div className="flex items-center gap-2">
               <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+
               <span>
                 Secure subscription checkout and tax invoicing powered by
-                Paddle. Prices listed in USD before applicable local tax.
+                Polar. Prices listed in USD before applicable local tax.
               </span>
             </div>
 

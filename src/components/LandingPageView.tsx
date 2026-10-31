@@ -315,8 +315,8 @@ const FAQ_ENTRIES = [
   {
     question: 'How can users contact support?',
     answer:
-      'Subscription billing, receipts, tax invoices, cancellations, and refund requests are handled by our Merchant of Record, Paddle, via the management link in your Paddle email receipt or at paddle.net. Full subscription, privacy, and refund terms are publicly available at /terms, /privacy, and /refund.',
-  },
+      'Subscription billing, receipts, tax invoices, cancellations, and refund requests are handled through Polar using the subscription management link provided with your purchase. Full subscription, privacy, and refund terms are publicly available at /terms, /privacy, and /refund.',
+},
   {
     question: 'How is customer data handled?',
     answer:
@@ -363,7 +363,7 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
   // Section 4: Product in Action module tab state
   const [activeModule, setActiveModule] = useState<ModuleKey>('dashboard');
 
-  // Section 6: Paddle checkout state (uses existing src/lib/paddle.ts untouched)
+// Section 6: Polar checkout state
 
 
   // Section 7: FAQ accordion state
@@ -1742,7 +1742,7 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
               <div className="flex items-start sm:items-center gap-2">
                 <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5 sm:mt-0" />
                 <span>
-                  Subscription checkout and tax invoicing processed by Paddle.
+                Subscription checkout and tax invoicing processed by Polar.
                   Prices shown in USD before applicable local tax. Review{' '}
                   <a
                     href="/terms"

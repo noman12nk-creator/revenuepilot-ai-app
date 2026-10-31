@@ -11,7 +11,7 @@ import { LeadModal } from './components/LeadModal';
 import { LeadsView } from './components/LeadsView';
 import { LegalPageView } from './components/LegalPageView';
 import { OpportunitiesView } from './components/OpportunitiesView';
-import { PricingView } from './components/PricingView';
+import PricingView from './components/PricingView';
 import { SettingsView } from './components/SettingsView';
 import {
   DEFAULT_PRESET,

@@ -17,11 +17,6 @@ import {
   Users,
 } from 'lucide-react';
 import { DEFAULT_PRESET } from '../data/samplePresets';
-import {
-  SubscriptionPlanInterval,
-  openPaddlePlanCheckout,
-  preloadPaddleCheckout,
-} from '../lib/paddle';
 import { LeadStage } from '../types';
 import {
   computeDashboardMetrics,
@@ -369,19 +364,12 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
   const [activeModule, setActiveModule] = useState<ModuleKey>('dashboard');
 
   // Section 6: Paddle checkout state (uses existing src/lib/paddle.ts untouched)
-  const [loadingPlan, setLoadingPlan] =
-    useState<SubscriptionPlanInterval | null>(null);
-  const [checkoutNotice, setCheckoutNotice] = useState<{
-    plan: SubscriptionPlanInterval;
-    message?: string;
-  } | null>(null);
+
 
   // Section 7: FAQ accordion state
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
 
-  useEffect(() => {
-    void preloadPaddleCheckout();
-  }, []);
+
 
   const selectedSampleLead = useMemo(
     () =>
@@ -1640,43 +1628,7 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
               </a>
             </div>
 
-            {checkoutNotice && (
-              <div
-                role="status"
-                className="mt-6 p-4 sm:p-5 rounded-xl bg-white border border-emerald-300 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-              >
-                <div className="space-y-1">
-                  <p className="text-sm font-semibold text-[#0B192C]">
-                    {checkoutNotice.plan === 'annual'
-                      ? 'Annual Plan ($190/year) selected'
-                      : 'Monthly Plan ($19/month) selected'}
-                  </p>
-                  <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                    {checkoutNotice.message ||
-                      'Create or sign in to your RevenuePilot AI account to manage your workspace.'}
-                  </p>
-                </div>
-                <div className="flex items-center gap-3 shrink-0 self-start sm:self-center">
-                  <button
-                    type="button"
-                    onClick={() => handleSelectPlan(checkoutNotice.plan)}
-                    className="min-h-[40px] px-4 py-2 border border-slate-200 hover:bg-slate-50 text-slate-800 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap shrink-0"
-                  >
-                    Retry Checkout
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onGetStarted}
-                    className="min-h-[40px] px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-medium rounded-lg transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0"
-                  >
-                    <span>
-                      {isAuthenticated ? 'Open Workspace' : 'Get Started'}
-                    </span>
-                    <ArrowRight className="w-4 h-4 shrink-0" />
-                  </button>
-                </div>
-              </div>
-            )}
+           
 
             <div className="mt-8 grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-8 items-stretch">
               {/* Monthly Plan: $19/month */}

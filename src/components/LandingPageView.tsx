@@ -335,6 +335,7 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
 }) => {
   // Real computed sample data from DEFAULT_PRESET (strictly demo data, clearly labeled)
   const sampleSettings = DEFAULT_PRESET.settings;
+  const [loadingPlan, setLoadingPlan] = useState<'monthly' | 'annual' | null>(null);
   const sampleLeads = useMemo(() => DEFAULT_PRESET.buildLeads(), []);
   const sampleOpportunities = useMemo(
     () => detectRevenueOpportunities(sampleLeads),
@@ -478,6 +479,8 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
       onNavigate(path);
     }
   };
+
+const [loadingPlan, setLoadingPlan] =
 
  const handleSelectPlan = (plan: SubscriptionPlanInterval) => {
   setLoadingPlan(plan);

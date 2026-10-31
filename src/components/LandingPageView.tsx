@@ -481,8 +481,9 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
   };
 
 const [loadingPlan, setLoadingPlan] =
+  useState<'monthly' | 'annual' | null>(null);
 
- const handleSelectPlan = (plan: SubscriptionPlanInterval) => {
+const handleSelectPlan = (plan: 'monthly' | 'annual') => {
   setLoadingPlan(plan);
   window.location.assign(
     plan === 'annual'

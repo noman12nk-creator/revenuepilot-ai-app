@@ -3,16 +3,15 @@ import { User, onAuthStateChanged } from 'firebase/auth';
 import { Briefcase } from 'lucide-react';
 import { AdvisorView } from './components/AdvisorView';
 import { AuthView } from './components/AuthView';
-import ContactSupport from './components/ContactSupport';
-import AboutUs from './components/AboutUs';
 import { DashboardView } from './components/DashboardView';
 import { FollowUpView } from './components/FollowUpView';
+import { LandingPageView } from './components/LandingPageView';
 import { Layout } from './components/Layout';
 import { LeadModal } from './components/LeadModal';
 import { LeadsView } from './components/LeadsView';
 import { LegalPageView } from './components/LegalPageView';
 import { OpportunitiesView } from './components/OpportunitiesView';
-import PricingView from './components/PricingView';
+import { PricingView } from './components/PricingView';
 import { SettingsView } from './components/SettingsView';
 import {
   DEFAULT_PRESET,
@@ -72,7 +71,6 @@ function readWindowLocation(): LocationSnapshot {
   if (typeof window === 'undefined') {
     return { pathname: '/', hash: '', search: '' };
   }
-
   return {
     pathname: window.location.pathname,
     hash: window.location.hash,
@@ -81,9 +79,12 @@ function readWindowLocation(): LocationSnapshot {
 }
 
 export default function App() {
-  const [currentLocation, setCurrentLocation] =
-    useState<LocationSnapshot>(() => readWindowLocation());
+  // Public URL location state so /pricing opens directly without requiring login
+  const [currentLocation, setCurrentLocation] = useState<LocationSnapshot>(() =>
+    readWindowLocation()
+  );
 
+  // Firebase Authentication & Cloud Readiness State
   const [authReady, setAuthReady] = useState(false);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [verificationTick, setVerificationTick] = useState(0);
@@ -93,14 +94,11 @@ export default function App() {
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-
     const syncLocation = () => {
       setCurrentLocation(readWindowLocation());
     };
-
     window.addEventListener('popstate', syncLocation);
     window.addEventListener('hashchange', syncLocation);
-
     return () => {
       window.removeEventListener('popstate', syncLocation);
       window.removeEventListener('hashchange', syncLocation);
@@ -113,54 +111,56 @@ export default function App() {
     currentLocation.search
   );
 
-  useEffect(() => {
-    if (typeof document !== 'undefined') {
-      document.title = getPublicPageTitle(activePublicRoute);
-    }
-  }, [activePublicRoute]);
-
   const navigateTo = useCallback((nextPath: string) => {
     if (typeof window !== 'undefined') {
       const currentFull = `${window.location.pathname}${window.location.search}${window.location.hash}`;
-
       if (currentFull !== nextPath) {
         window.history.pushState({}, '', nextPath);
       }
-
       setCurrentLocation(readWindowLocation());
       window.scrollTo({ top: 0, behavior: 'auto' });
     } else {
-      setCurrentLocation({
-        pathname: nextPath,
-        hash: '',
-        search: '',
-      });
+      setCurrentLocation({ pathname: nextPath, hash: '', search: '' });
     }
   }, []);
 
+  // Authenticated user's isolated Cloud Firestore workspace state (never seeded with demo data or shared browser cache)
   const [cloudSettings, setCloudSettings] = useState<BusinessSettings>(() =>
     createMinimalWorkspaceSettings()
   );
-
   const [cloudLeads, setCloudLeads] = useState<Lead[]>([]);
 
+  // Explicit, temporary in-memory Demo Mode state (strictly separate from account registration/login & Cloud Firestore)
   const [isDemoMode, setIsDemoMode] = useState(false);
-
   const [demoSettings, setDemoSettings] = useState<BusinessSettings>(
     DEFAULT_PRESET.settings
   );
-
   const [demoLeads, setDemoLeads] = useState<Lead[]>([]);
 
+  const isAuthenticatedOrDemo = Boolean(
+    (currentUser && currentUser.emailVerified) || isDemoMode
+  );
+
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.title = getPublicPageTitle(
+        activePublicRoute ?? (!isAuthenticatedOrDemo ? 'about' : null)
+      );
+    }
+  }, [activePublicRoute, isAuthenticatedOrDemo]);
+
+  // Lead filter & modal state
   const [stageFilter, setStageFilter] = useState<LeadStage | 'All'>('All');
   const [isLeadModalOpen, setIsLeadModalOpen] = useState(false);
   const [editingLead, setEditingLead] = useState<Lead | null>(null);
 
+  // Follow-Up handoff state
   const [followUpLeadId, setFollowUpLeadId] = useState<string | null>(null);
   const [followUpGoal, setFollowUpGoal] = useState<string | undefined>(
     undefined
   );
 
+  // AI Daily Briefing state
   const [briefing, setBriefing] = useState<DailyBriefingData | null>(null);
   const [briefingUpdatedAt, setBriefingUpdatedAt] = useState<string | null>(
     null
@@ -168,17 +168,17 @@ export default function App() {
   const [briefingLoading, setBriefingLoading] = useState(false);
   const [briefingError, setBriefingError] = useState<string | null>(null);
 
+  // AI Opportunity Hooks state
   const [aiHooksMap, setAiHooksMap] = useState<
     Record<string, { recoveryHook: string; bestTiming: string }>
   >({});
-
   const [aiStrategySummary, setAiStrategySummary] = useState<string | null>(
     null
   );
-
   const [aiScanLoading, setAiScanLoading] = useState(false);
   const [aiScanError, setAiScanError] = useState<string | null>(null);
 
+  // Subtle status toast
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const showToast = useCallback((msg: string) => {
@@ -187,9 +187,7 @@ export default function App() {
 
   useEffect(() => {
     if (!toastMessage) return;
-
     const timer = setTimeout(() => setToastMessage(null), 3200);
-
     return () => clearTimeout(timer);
   }, [toastMessage]);
 
@@ -204,13 +202,13 @@ export default function App() {
     setFollowUpGoal(undefined);
   }, []);
 
+  // Subscribe to Firebase Auth session — isolate state per authenticated UID
   useEffect(() => {
     let previousUid: string | null = null;
 
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       const nextUid = user?.uid || null;
       const uidChanged = nextUid !== previousUid;
-
       previousUid = nextUid;
 
       setCurrentUser(user);
@@ -219,31 +217,26 @@ export default function App() {
       if (uidChanged) {
         setCloudReady(false);
         setIsDemoMode(false);
-
         setCloudSettings(
           createMinimalWorkspaceSettings(
             user
-              ? {
-                  displayName: user.displayName,
-                  email: user.email,
-                }
+              ? { displayName: user.displayName, email: user.email }
               : undefined
           )
         );
-
         setCloudLeads([]);
         resetTransientAnalysis();
         setStageFilter('All');
         setActiveTab(NavTab.Dashboard);
       }
     });
-
     return () => unsubscribe();
   }, [resetTransientAnalysis]);
 
   const activeUid = currentUser?.uid || null;
   const isVerified = Boolean(currentUser?.emailVerified);
 
+  // Initialize & attach real-time Cloud Firestore listeners only when authenticated & verified
   useEffect(() => {
     if (!authReady || !activeUid || !isVerified) {
       setCloudReady(false);
@@ -262,7 +255,6 @@ export default function App() {
         });
 
         await ensureWorkspaceInitialized(activeUid, minimalDefaults);
-
         if (cancelled) return;
 
         unsubWorkspace = subscribeToWorkspace(
@@ -311,17 +303,16 @@ export default function App() {
     };
   }, [authReady, activeUid, isVerified, verificationTick, showToast]);
 
+  // Active workspace data: either explicit in-memory Demo Mode OR the user's isolated Cloud Firestore workspace
   const settings = isDemoMode ? demoSettings : cloudSettings;
   const leads = isDemoMode ? demoLeads : cloudLeads;
 
+  // Derived Opportunities & Metrics
   const opportunities = useMemo(() => {
     const base = detectRevenueOpportunities(leads);
-
     return base.map((item) => {
       const hookInfo = aiHooksMap[item.lead.id];
-
       if (!hookInfo) return item;
-
       return {
         ...item,
         aiHook: hookInfo.recoveryHook,
@@ -335,6 +326,7 @@ export default function App() {
     [leads, opportunities]
   );
 
+  // Explicit Demo Mode controls (in-memory only — never touches Cloud Firestore)
   const handleEnterDemoMode = useCallback(
     (preset: IndustryPreset = DEFAULT_PRESET) => {
       setDemoSettings(preset.settings);
@@ -356,9 +348,9 @@ export default function App() {
     showToast('Exited Demo Mode');
   }, [resetTransientAnalysis, showToast]);
 
+  // Handlers
   const handleSignOut = async () => {
     setIsDemoMode(false);
-
     try {
       await signOutUser();
     } catch {
@@ -389,7 +381,6 @@ export default function App() {
               : item
           )
         );
-
         showToast(`Updated ${leadData.name} in Demo Mode`);
       } else {
         const demoLead: Lead = {
@@ -397,11 +388,9 @@ export default function App() {
           id: `demo-lead-${Date.now()}`,
           createdAt: new Date().toISOString(),
         };
-
         setDemoLeads((prev) => [demoLead, ...prev]);
         showToast(`Added ${leadData.name} in Demo Mode`);
       }
-
       return;
     }
 
@@ -415,7 +404,6 @@ export default function App() {
             : item
         )
       );
-
       void editLeadDetailsInCloud(activeUid, existingId, leadData)
         .then(() => showToast(`Updated ${leadData.name}`))
         .catch((err) => showToast(extractReadableSyncError(err)));
@@ -428,11 +416,9 @@ export default function App() {
 
   const handleUpdateLeadStage = (leadId: string, newStage: LeadStage) => {
     const target = leads.find((l) => l.id === leadId);
-
     if (!target) return;
 
     const nowIso = new Date().toISOString();
-
     const nextServiceDate =
       newStage === LeadStage.Won && !target.lastServiceDate
         ? nowIso
@@ -451,7 +437,6 @@ export default function App() {
             : lead
         )
       );
-
       showToast(`Stage updated to ${newStage} (Demo Mode)`);
       return;
     }
@@ -487,16 +472,13 @@ export default function App() {
 
     if (isDemoMode) {
       setDemoLeads((prev) => prev.filter((l) => l.id !== leadId));
-
       if (target) {
         showToast(`Removed ${target.name} from Demo Mode`);
       }
-
       return;
     }
 
     if (!activeUid) return;
-
     setCloudLeads((prev) => prev.filter((l) => l.id !== leadId));
 
     void deleteLeadFromCloud(activeUid, leadId)
@@ -510,14 +492,11 @@ export default function App() {
 
   const handleMarkOpportunityContacted = (leadId: string) => {
     const target = leads.find((l) => l.id === leadId);
-
     if (!target) return;
 
     const nowIso = new Date().toISOString();
-
     const nextStage =
       target.stage === LeadStage.New ? LeadStage.Contacted : target.stage;
-
     const nextServiceDate =
       target.stage === LeadStage.Won ? nowIso : target.lastServiceDate;
 
@@ -534,7 +513,6 @@ export default function App() {
             : lead
         )
       );
-
       showToast('Logged customer follow-up (Demo Mode)');
       return;
     }
@@ -573,11 +551,9 @@ export default function App() {
 
   const handleSaveDraftAndLogContact = (leadId: string, draft: SavedDraft) => {
     const target = leads.find((l) => l.id === leadId);
-
     if (!target) return;
 
     const nowIso = new Date().toISOString();
-
     const nextStage =
       target.stage === LeadStage.New ? LeadStage.Contacted : target.stage;
 
@@ -594,7 +570,6 @@ export default function App() {
             : lead
         )
       );
-
       showToast('Draft saved in Demo Mode');
       return;
     }
@@ -622,30 +597,22 @@ export default function App() {
   const handleRefreshBriefing = async () => {
     setBriefingLoading(true);
     setBriefingError(null);
-
     try {
       const data = await fetchDailyBriefing({
         business: settings,
         metrics,
         opportunities,
       });
-
       setBriefing(data);
-
       setBriefingUpdatedAt(
-        new Date().toLocaleTimeString([], {
-          hour: '2-digit',
-          minute: '2-digit',
-        })
+        new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       );
-
       showToast('Live AI briefing generated');
     } catch (err) {
       const message =
         err instanceof Error && err.message.trim()
           ? err.message
           : 'Could not generate Live AI Briefing right now. Please try again.';
-
       setBriefingError(message);
     } finally {
       setBriefingLoading(false);
@@ -655,27 +622,20 @@ export default function App() {
   const handleRunAiOpportunityScan = async () => {
     setAiScanLoading(true);
     setAiScanError(null);
-
     try {
       const res = await analyzeOpportunitiesWithAI({
         business: settings,
         opportunities,
       });
-
       setAiStrategySummary(res.strategySummary);
-
-      const nextMap: Record<
-        string,
-        { recoveryHook: string; bestTiming: string }
-      > = {};
-
+      const nextMap: Record<string, { recoveryHook: string; bestTiming: string }> =
+        {};
       for (const rec of res.recommendations || []) {
         nextMap[rec.leadId] = {
           recoveryHook: rec.recoveryHook,
           bestTiming: rec.bestTiming,
         };
       }
-
       setAiHooksMap(nextMap);
     } catch (err) {
       setAiScanError(
@@ -699,7 +659,6 @@ export default function App() {
     }
 
     if (!activeUid) return;
-
     setCloudSettings(updated);
     setBriefing(null);
     setBriefingUpdatedAt(null);
@@ -716,9 +675,7 @@ export default function App() {
 
   const handleClearSampleData = () => {
     if (isDemoMode || !activeUid) return;
-
     const previousLeads = cloudLeads;
-
     setCloudLeads((prev) => prev.filter((l) => !l.isSample));
 
     void clearSampleLeadsInCloud(activeUid, previousLeads)
@@ -730,12 +687,34 @@ export default function App() {
     handleEnterDemoMode(DEFAULT_PRESET);
   };
 
-  const isAuthenticatedOrDemo = Boolean(
-    (currentUser && currentUser.emailVerified) || isDemoMode
+  useEffect(() => {
+    if (
+      (activePublicRoute === 'login' || activePublicRoute === 'signup') &&
+      isAuthenticatedOrDemo
+    ) {
+      navigateTo('/');
+    }
+  }, [activePublicRoute, isAuthenticatedOrDemo, navigateTo]);
+
+  const landingPageElement = (
+    <LandingPageView
+      userEmail={currentUser?.email}
+      userId={currentUser?.uid}
+      isAuthenticated={isAuthenticatedOrDemo}
+      onGetStarted={() => navigateTo(isAuthenticatedOrDemo ? '/' : '/signup')}
+      onSignIn={() => navigateTo(isAuthenticatedOrDemo ? '/' : '/login')}
+      onEnterFullDemo={() => {
+        handleEnterDemoMode(DEFAULT_PRESET);
+        navigateTo('/');
+      }}
+      onNavigate={navigateTo}
+    />
   );
-if (activePublicRoute === 'home') {
-  return <AboutUs onNavigate={navigateTo} />;
-}
+
+  if (activePublicRoute === 'about') {
+    return landingPageElement;
+  }
+
   if (activePublicRoute === 'pricing') {
     return (
       <PricingView
@@ -752,14 +731,6 @@ if (activePublicRoute === 'home') {
     );
   }
 
-  if (activePublicRoute === 'contact-support') {
-    return <ContactSupport />;
-  }
-
-  if (activePublicRoute === 'about-us') {
-    return <AboutUs onNavigate={navigateTo} />;
-  }
-
   if (
     activePublicRoute === 'terms' ||
     activePublicRoute === 'privacy' ||
@@ -774,13 +745,39 @@ if (activePublicRoute === 'home') {
     );
   }
 
+  if (
+    (activePublicRoute === 'login' || activePublicRoute === 'signup') &&
+    !isAuthenticatedOrDemo
+  ) {
+    return (
+      <AuthView
+        initialMode={activePublicRoute === 'signup' ? 'signup' : 'signin'}
+        unverifiedUser={currentUser}
+        onVerificationConfirmed={() => {
+          setCurrentUser(auth.currentUser);
+          setVerificationTick((prev) => prev + 1);
+        }}
+        onEnterDemoMode={() => {
+          handleEnterDemoMode(DEFAULT_PRESET);
+          navigateTo('/');
+        }}
+        onOpenPricing={() => navigateTo('/pricing')}
+        onNavigatePublic={navigateTo}
+      />
+    );
+  }
+
+  // Public Homepage: unauthenticated visitors see the landing page immediately without login
+  if (!isDemoMode && !currentUser) {
+    return landingPageElement;
+  }
+
   if (!authReady) {
     return (
       <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center gap-3 px-4">
         <span className="w-10 h-10 rounded-xl bg-[#0B192C] text-emerald-400 flex items-center justify-center">
           <Briefcase className="w-5 h-5" />
         </span>
-
         <p className="text-sm font-medium text-slate-600">
           Connecting to RevenuePilot AI...
         </p>
@@ -809,7 +806,6 @@ if (activePublicRoute === 'home') {
         <span className="w-10 h-10 rounded-xl bg-[#0B192C] text-emerald-400 flex items-center justify-center">
           <Briefcase className="w-5 h-5" />
         </span>
-
         <p className="text-sm font-medium text-slate-600">
           Syncing your private Cloud Firestore workspace...
         </p>

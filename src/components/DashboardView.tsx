@@ -259,9 +259,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               Welcome to your clean workspace
             </h2>
             <p className="text-sm text-slate-600 leading-relaxed">
-              Your account starts with zero sample leads or demo figures. Enter your
-              business profile and add your first customer inquiry to track open
-              quotes, overdue repeat services, and multilingual AI follow-ups.
+             Add your first customer inquiry to start tracking quotes, repeat-service
+opportunities, and AI follow-ups. Want to explore first? Select Load
+Sample Leads to preview a demo workspace without changing your real data.
             </p>
           </div>
 

@@ -130,7 +130,7 @@ function buildSamplePreviewDraft(params: {
 }
 
 const VERIFIED_PLAN_FEATURES = [
-  'Private Cloud Firestore workspace isolated to your verified account',
+'Secure private workspace for your verified business account',
   'Lead & quote pipeline tracking (New, Contacted, Quoted, Won, Lost) with CSV export',
   'Rule-based detection for new inquiries, 48-hour stalled quotes, and overdue repeat visits',
   'AI Follow-Up Studio across 10 languages for WhatsApp / SMS, Email, and Call Scripts',

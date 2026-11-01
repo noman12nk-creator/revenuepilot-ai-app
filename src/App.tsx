@@ -11,8 +11,9 @@ import { LeadModal } from './components/LeadModal';
 import { LeadsView } from './components/LeadsView';
 import { LegalPageView } from './components/LegalPageView';
 import { OpportunitiesView } from './components/OpportunitiesView';
-import PricingView from './components/PricingView';
+import { PricingView } from './components/PricingView';
 import { SettingsView } from './components/SettingsView';
+import { SupportView } from './components/SupportView';
 import {
   DEFAULT_PRESET,
   IndustryPreset,
@@ -727,6 +728,22 @@ export default function App() {
           handleEnterDemoMode(DEFAULT_PRESET);
           navigateTo('/');
         }}
+      />
+    );
+  }
+
+  if (activePublicRoute === 'support') {
+    return (
+      <SupportView
+        userEmail={currentUser?.email}
+        defaultName={
+          isAuthenticatedOrDemo ? settings.ownerName : currentUser?.displayName
+        }
+        defaultBusinessName={
+          isAuthenticatedOrDemo ? settings.businessName : null
+        }
+        isAuthenticated={isAuthenticatedOrDemo}
+        onNavigate={navigateTo}
       />
     );
   }

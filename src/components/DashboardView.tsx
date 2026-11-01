@@ -290,7 +290,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 onClick={onEnterDemoMode}
                 className="min-h-[42px] px-3.5 py-2 text-xs font-medium text-slate-600 hover:text-slate-900 underline-offset-4 hover:underline whitespace-nowrap"
               >
-                Preview Demo Mode
+                Load Sample Leads
               </button>
             )}
           </div>

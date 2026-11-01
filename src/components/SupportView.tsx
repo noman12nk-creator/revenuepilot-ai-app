@@ -1,3 +1,4 @@
+
 import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
@@ -654,6 +655,22 @@ export const SupportView: React.FC<SupportViewProps> = ({
                     Refund Policy
                   </a>
                 </div>
+              </div>
+
+              {/* Business Email Support */}
+              <div className="p-6 space-y-3">
+                <h2 className="font-display text-sm font-bold text-[#0B192C]">
+                  Business Email Support
+                </h2>
+                <p className="text-xs sm:text-sm text-slate-600">
+                  Contact our team directly:
+                </p>
+                <a
+                  href="mailto:revenuepilotai.support@gmail.com"
+                  className="text-sm font-semibold text-emerald-700 hover:text-emerald-800 underline underline-offset-4 break-all"
+                >
+                  revenuepilotai.support@gmail.com
+                </a>
               </div>
             </aside>
           </div>

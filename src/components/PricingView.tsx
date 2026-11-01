@@ -473,4 +473,4 @@ const PricingView: React.FC<PricingViewProps> = ({
   );
 };
 
-export default PricingView;
+export { PricingView };

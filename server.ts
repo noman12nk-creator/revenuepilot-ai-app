@@ -76,13 +76,15 @@ async function requireFirebaseAuth(
       return;
     }
 
-    if (payload.email_verified !== true) {
+       if (payload.email_verified !== true) {
       res.status(401).json({
         error:
           "Please verify your email address before using RevenuePilot AI.",
       });
       return;
     }
+
+    (req as Request & { userId: string }).userId = payload.sub;
 
     next();
   } catch {
@@ -365,23 +367,34 @@ async function startServer() {
 
   // Require a valid, verified Firebase ID token for all server-side Gemini AI endpoints
   app.use("/api/ai", requireFirebaseAuth);
-  app.get("/api/ai/firebase-admin-check", async (_req: Request, res: Response) => {
-  try {
-    await adminDb.listCollections();
+ app.get(
+  "/api/ai/firebase-admin-check",
+  async (req: Request, res: Response) => {
+    try {
+      const userId = (req as Request & { userId: string }).userId;
 
-    res.json({
-      success: true,
-      message: "Firebase Admin connected successfully",
-    });
-  } catch (error) {
-    console.error("Firebase Admin check failed:", error);
+      const workspaceSnapshot = await adminDb
+        .collection("workspaces")
+        .doc(userId)
+        .get();
 
-    res.status(500).json({
-      success: false,
-      error: "Firebase Admin connection failed",
-    });
+      res.json({
+        success: true,
+        message: workspaceSnapshot.exists
+          ? "Firebase Admin can access your workspace successfully."
+          : "Firebase Admin connected, but your workspace is not created yet.",
+        workspaceExists: workspaceSnapshot.exists,
+      });
+    } catch (error) {
+      console.error("Firebase workspace check failed:", error);
+
+      res.status(500).json({
+        success: false,
+        error: "Firebase workspace check failed.",
+      });
+    }
   }
-});
+);
 
   // 1. Daily Executive Business Briefing
   app.post("/api/ai/daily-briefing", async (req: Request, res: Response) => {

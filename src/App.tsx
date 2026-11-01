@@ -846,9 +846,8 @@ export default function App() {
         onExitDemoMode={handleExitDemoMode}
         onOpenPricing={() => navigateTo('/pricing')}
         onNavigatePublic={navigateTo}
-      >
-        {
-                  {currentUser && (
+           >
+        {currentUser && (
           <div style={{ padding: '12px' }}>
             <button
               onClick={async () => {

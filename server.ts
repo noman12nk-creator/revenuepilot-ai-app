@@ -1053,6 +1053,12 @@ Write your response in ${business?.language || "English"}.`;
     app.use(express.static(distPath, { index: false }));
     app.get(
       [
+        "/about",
+        "/about/*",
+        "/about-us",
+        "/login",
+        "/signin",
+        "/signup",
         "/pricing",
         "/pricing/*",
         "/terms",
@@ -1061,6 +1067,14 @@ Write your response in ${business?.language || "English"}.`;
         "/privacy/*",
         "/refund",
         "/refund/*",
+        "/support",
+        "/support/*",
+        "/contact-us",
+        "/contact-us/*",
+        "/contact-support",
+        "/contact-support/*",
+        "/contact",
+        "/contact/*",
       ],
       (_req: Request, res: Response) => {
         res.setHeader("Cache-Control", "no-cache");

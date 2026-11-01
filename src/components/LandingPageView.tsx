@@ -38,6 +38,14 @@ interface LandingPageViewProps {
 type PreviewStep = 1 | 2 | 3 | 4;
 type PreviewLanguage = 'English' | 'Spanish' | 'French';
 type PreviewChannel = 'WhatsApp / SMS' | 'Email' | 'Call Script';
+type SubscriptionPlanInterval = 'monthly' | 'annual';
+
+const POLAR_CHECKOUT_URLS: Record<SubscriptionPlanInterval, string> = {
+  monthly:
+    'https://buy.polar.sh/polar_cl_4XvAhYKFJeSHDzk9gYrO1PnAMc8NijjoS1YjW1XJ4Vx',
+  annual:
+    'https://buy.polar.sh/polar_cl_018wvce7Fke1k4KQWYsq7eEKd2qLIViUjTZFH2YQhfm',
+};
 
 type ModuleKey =
   | 'dashboard'
@@ -315,8 +323,10 @@ const FAQ_ENTRIES = [
   {
     question: 'How can users contact support?',
     answer:
-      'Subscription billing, receipts, tax invoices, cancellations, and refund requests are handled through Polar using the subscription management link provided with your purchase. Full subscription, privacy, and refund terms are publicly available at /terms, /privacy, and /refund.',
-},
+      'You can submit product, account, or technical questions directly through our Contact Support page at /contact-us (or /support)—accessible to both signed-in workspace owners and logged-out visitors. Subscription billing, receipts, tax invoices, cancellations, and refund requests are handled through Polar using the subscription management link provided with your purchase. Full subscription, privacy, and refund terms are publicly available at /terms, /privacy, and /refund.',
+    actionLabel: 'Contact Us',
+    actionPath: '/contact-us',
+  },
   {
     question: 'How is customer data handled?',
     answer:
@@ -325,8 +335,6 @@ const FAQ_ENTRIES = [
 ];
 
 export const LandingPageView: React.FC<LandingPageViewProps> = ({
-  userEmail,
-  userId,
   isAuthenticated,
   onGetStarted,
   onSignIn,
@@ -335,7 +343,6 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
 }) => {
   // Real computed sample data from DEFAULT_PRESET (strictly demo data, clearly labeled)
   const sampleSettings = DEFAULT_PRESET.settings;
- 
   const sampleLeads = useMemo(() => DEFAULT_PRESET.buildLeads(), []);
   const sampleOpportunities = useMemo(
     () => detectRevenueOpportunities(sampleLeads),
@@ -364,13 +371,20 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
   // Section 4: Product in Action module tab state
   const [activeModule, setActiveModule] = useState<ModuleKey>('dashboard');
 
-// Section 6: Polar checkout state
-
+  // Section 6: Polar hosted checkout state (preserves live Polar checkout URLs)
+  const [loadingPlan, setLoadingPlan] =
+    useState<SubscriptionPlanInterval | null>(null);
 
   // Section 7: FAQ accordion state
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
 
-
+  useEffect(() => {
+    const handlePageShow = () => setLoadingPlan(null);
+    window.addEventListener('pageshow', handlePageShow);
+    return () => {
+      window.removeEventListener('pageshow', handlePageShow);
+    };
+  }, []);
 
   const selectedSampleLead = useMemo(
     () =>
@@ -480,26 +494,11 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
     }
   };
 
-const [loadingPlan, setLoadingPlan] =
-  useState<'monthly' | 'annual' | null>(null);
-
-const handleSelectPlan = (plan: 'monthly' | 'annual') => {
-  setLoadingPlan(plan);
-  window.location.assign(
-    plan === 'annual'
-      ? 'https://buy.polar.sh/polar_cl_018wvce7Fke1k4KQWYsq7eEKd2qLIViUjTZFH2YQhfm'
-      : 'https://buy.polar.sh/polar_cl_4XvAhYKFJeSHDzk9gYrO1PnAMc8NijjoS1YjW1XJ4Vx'
-  );
-};
-  useEffect(() => {
-  const resetLoading = () => setLoadingPlan(null);
-
-  window.addEventListener('pageshow', resetLoading);
-
-  return () => {
-    window.removeEventListener('pageshow', resetLoading);
+  const handleSelectPlan = (plan: SubscriptionPlanInterval) => {
+    setLoadingPlan(plan);
+    window.location.assign(POLAR_CHECKOUT_URLS[plan]);
   };
-}, []);
+
   const currentModule =
     WORKSPACE_MODULES.find((m) => m.key === activeModule) ||
     WORKSPACE_MODULES[0];
@@ -563,30 +562,17 @@ const handleSelectPlan = (plan: 'monthly' | 'annual') => {
             >
               FAQ
             </a>
-            {isAuthenticated ? (
-              <a
-                href="/"
-                onClick={(e) => handleRouteLink(e, '/')}
-                className="hover:text-[#0B192C] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
-              >
-                Dashboard
-              </a>
-            ) : (
-              <a
-                href="/login"
-                onClick={(e) => {
-                  e.preventDefault();
-                  onSignIn();
-                }}
-                className="hover:text-[#0B192C] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
-              >
-                Sign In
-              </a>
-            )}
+            <a
+              href="/contact-us"
+              onClick={(e) => handleRouteLink(e, '/contact-us')}
+              className="hover:text-[#0B192C] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+            >
+              Contact Us
+            </a>
           </nav>
 
-          {/* Zone 3: 1 Primary Action */}
-          <div className="flex items-center shrink-0">
+          {/* Zone 3: 1 Primary Action (+ Compact Sign-In Utility When Logged Out) */}
+          <div className="flex items-center gap-4 shrink-0">
             {isAuthenticated ? (
               <button
                 type="button"
@@ -597,14 +583,26 @@ const handleSelectPlan = (plan: 'monthly' | 'annual') => {
                 <span>Open Dashboard</span>
               </button>
             ) : (
-              <button
-                type="button"
-                onClick={onGetStarted}
-                className="min-h-[40px] px-4 py-2 bg-[#0B192C] hover:bg-slate-800 text-white text-sm font-medium rounded-lg transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2"
-              >
-                <span>Get Started</span>
-                <ArrowRight className="w-4 h-4 shrink-0" />
-              </button>
+              <>
+                <a
+                  href="/login"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onSignIn();
+                  }}
+                  className="hidden sm:inline-flex text-sm font-medium text-slate-600 hover:text-[#0B192C] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+                >
+                  Sign In
+                </a>
+                <button
+                  type="button"
+                  onClick={onGetStarted}
+                  className="min-h-[40px] px-4 py-2 bg-[#0B192C] hover:bg-slate-800 text-white text-sm font-medium rounded-lg transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2"
+                >
+                  <span>Get Started</span>
+                  <ArrowRight className="w-4 h-4 shrink-0" />
+                </button>
+              </>
             )}
           </div>
         </div>
@@ -657,21 +655,33 @@ const handleSelectPlan = (plan: 'monthly' | 'annual') => {
                     <span aria-hidden="true">·</span>
                     <span>Manual review before sending</span>
                   </div>
-                  {!isAuthenticated && (
-                    <p className="md:hidden">
-                      Already have a workspace?{' '}
-                      <a
-                        href="/login"
-                        onClick={(e) => {
-                          e.preventDefault();
-                          onSignIn();
-                        }}
-                        className="font-semibold text-[#0B192C] underline underline-offset-4"
-                      >
-                        Sign in
-                      </a>
-                    </p>
-                  )}
+                  <p className="md:hidden flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                    {!isAuthenticated && (
+                      <>
+                        <span>
+                          Already have a workspace?{' '}
+                          <a
+                            href="/login"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              onSignIn();
+                            }}
+                            className="font-semibold text-[#0B192C] underline underline-offset-4"
+                          >
+                            Sign in
+                          </a>
+                        </span>
+                        <span aria-hidden="true">·</span>
+                      </>
+                    )}
+                    <a
+                      href="/contact-us"
+                      onClick={(e) => handleRouteLink(e, '/contact-us')}
+                      className="font-semibold text-emerald-700 underline underline-offset-4"
+                    >
+                      Contact Us
+                    </a>
+                  </p>
                 </div>
               </div>
 
@@ -1641,8 +1651,6 @@ const handleSelectPlan = (plan: 'monthly' | 'annual') => {
               </a>
             </div>
 
-           
-
             <div className="mt-8 grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-8 items-stretch">
               {/* Monthly Plan: $19/month */}
               <article className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 flex flex-col justify-between">
@@ -1755,7 +1763,7 @@ const handleSelectPlan = (plan: 'monthly' | 'annual') => {
               <div className="flex items-start sm:items-center gap-2">
                 <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5 sm:mt-0" />
                 <span>
-                Subscription checkout and tax invoicing processed by Polar.
+                  Subscription checkout and tax invoicing processed by Polar.
                   Prices shown in USD before applicable local tax. Review{' '}
                   <a
                     href="/terms"
@@ -1825,8 +1833,22 @@ const handleSelectPlan = (plan: 'monthly' | 'annual') => {
                       />
                     </button>
                     {isOpen && (
-                      <div className="px-5 sm:px-6 pb-6 -mt-1 text-sm text-slate-600 leading-relaxed max-w-3xl">
-                        {item.answer}
+                      <div className="px-5 sm:px-6 pb-6 -mt-1 text-sm text-slate-600 leading-relaxed max-w-3xl space-y-2.5">
+                        <p>{item.answer}</p>
+                        {'actionPath' in item && item.actionPath && (
+                          <p>
+                            <a
+                              href={item.actionPath}
+                              onClick={(e) =>
+                                handleRouteLink(e, item.actionPath as string)
+                              }
+                              className="inline-flex items-center gap-1.5 font-semibold text-emerald-700 hover:text-emerald-800 underline underline-offset-4"
+                            >
+                              <span>{item.actionLabel}</span>
+                              <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+                            </a>
+                          </p>
+                        )}
                       </div>
                     )}
                   </div>
@@ -1862,6 +1884,13 @@ const handleSelectPlan = (plan: 'monthly' | 'annual') => {
                 >
                   Explore the Demo
                 </button>
+                <a
+                  href="/contact-us"
+                  onClick={(e) => handleRouteLink(e, '/contact-us')}
+                  className="min-h-[44px] px-4 py-2.5 text-slate-200 hover:text-white text-sm font-medium underline underline-offset-4 inline-flex items-center whitespace-nowrap shrink-0"
+                >
+                  Contact Us
+                </a>
               </div>
             </div>
           </div>
@@ -1903,6 +1932,13 @@ const handleSelectPlan = (plan: 'monthly' | 'annual') => {
               className="hover:text-slate-900 underline-offset-4 hover:underline transition-colors whitespace-nowrap"
             >
               Pricing
+            </a>
+            <a
+              href="/contact-us"
+              onClick={(e) => handleRouteLink(e, '/contact-us')}
+              className="hover:text-slate-900 underline-offset-4 hover:underline transition-colors whitespace-nowrap"
+            >
+              Contact Us
             </a>
             <a
               href="/terms"

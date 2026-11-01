@@ -40,6 +40,7 @@ import {
 import {
   analyzeOpportunitiesWithAI,
   fetchDailyBriefing,
+  testFirebaseAdminConnection,
 } from './services/aiService';
 import {
   BusinessSettings,
@@ -846,6 +847,28 @@ export default function App() {
         onOpenPricing={() => navigateTo('/pricing')}
         onNavigatePublic={navigateTo}
       >
+        {
+                  {currentUser && (
+          <div style={{ padding: '12px' }}>
+            <button
+              onClick={async () => {
+                try {
+                  const message = await testFirebaseAdminConnection();
+                  window.alert(message);
+                } catch (error) {
+                  window.alert(
+                    error instanceof Error
+                      ? error.message
+                      : 'Firebase Admin test failed'
+                  );
+                }
+              }}
+            >
+              Test Firebase Admin
+            </button>
+          </div>
+               )}
+
         {activeTab === NavTab.Dashboard && (
           <DashboardView
             settings={settings}
@@ -863,7 +886,7 @@ export default function App() {
             onAddLead={handleOpenAddLead}
             isDemoMode={isDemoMode}
             onEnterDemoMode={() => handleEnterDemoMode(DEFAULT_PRESET)}
-          />
+                    />
         )}
 
         {activeTab === NavTab.Opportunities && (

@@ -1,3 +1,4 @@
+
 export enum LeadStage {
   New = 'New',
   Contacted = 'Contacted',
@@ -126,4 +127,60 @@ export interface AdvisorResponse {
     mechanism: string;
     expectedImpact: string;
   }>;
+}
+
+export type AutomationChannel = 'email' | 'whatsapp';
+
+export type AutomationTaskStatus =
+  | 'scheduled'
+  | 'processing'
+  | 'completed'
+  | 'failed'
+  | 'cancelled';
+
+export interface AutopilotSettings {
+  enabled: boolean;
+  emailEnabled: boolean;
+  whatsappEnabled: boolean;
+  instantReplyEnabled: boolean;
+  followUpEnabled: boolean;
+  followUpDelaysHours: number[];
+  dailyMessageLimit: number;
+  quietHoursStart: string;
+  quietHoursEnd: string;
+  timezone: string;
+  requireConsent: boolean;
+  updatedAt: string;
+}
+
+export interface CommunicationConsent {
+  channel: AutomationChannel;
+  consentGiven: boolean;
+  consentSource: string;
+  consentAt?: string;
+  optedOutAt?: string;
+}
+
+export interface AutomationTask {
+  id: string;
+  leadId: string;
+  channel: AutomationChannel;
+  type: 'instant_reply' | 'follow_up';
+  status: AutomationTaskStatus;
+  scheduledAt: string;
+  attempts: number;
+  lastError?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CommunicationLog {
+  id: string;
+  leadId: string;
+  channel: AutomationChannel;
+  direction: 'outbound' | 'inbound';
+  message: string;
+  status: 'queued' | 'sent' | 'delivered' | 'failed' | 'received';
+  providerMessageId?: string;
+  createdAt: string;
 }

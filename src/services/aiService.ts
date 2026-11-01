@@ -53,6 +53,24 @@ function fetchRawWithTimeout(
     })();
   });
 }
+export async function testFirebaseAdminConnection(): Promise<string> {
+  const idToken = await getValidIdToken();
+
+  const response = await fetch('/api/ai/firebase-admin-check', {
+    method: 'GET',
+    headers: {
+      Authorization: `Bearer ${idToken}`,
+    },
+  });
+
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(data.error || 'Firebase Admin connection failed');
+  }
+
+  return data.message;
+}
 
 async function postJson<T>(path: string, payload: unknown): Promise<T> {
   let lastErr: unknown;

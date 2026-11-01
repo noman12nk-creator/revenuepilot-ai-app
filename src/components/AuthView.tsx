@@ -175,8 +175,8 @@ export const AuthView: React.FC<AuthViewProps> = ({
             <li className="flex items-start gap-3">
               <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
               <span>
-                Real-time Cloud Firestore sync across desktop, tablet, and
-                mobile browsers.
+              Secure real-time cloud sync across desktop, tablet, and
+mobile devices.
               </span>
             </li>
             <li className="flex items-start gap-3">

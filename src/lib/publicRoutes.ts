@@ -4,6 +4,7 @@ export type PublicRoute =
   | 'terms'
   | 'privacy'
   | 'refund'
+  | 'support'
   | 'login'
   | 'signup';
 
@@ -13,16 +14,26 @@ const PUBLIC_ROUTES: readonly PublicRoute[] = [
   'terms',
   'privacy',
   'refund',
+  'support',
   'login',
   'signup',
 ];
 
 function matchRouteToken(value: string): PublicRoute | null {
-  const cleaned = value.trim().toLowerCase();
-  if (cleaned === 'about-us') return 'about';
-  if (cleaned === 'signin') return 'login';
+  const token = value.trim().replace(/^\/+|\/+$/g, '').toLowerCase();
+  if (!token) return null;
+  if (token === 'about-us') return 'about';
+  if (token === 'signin') return 'login';
+  if (
+    token === 'support' ||
+    token === 'contact-us' ||
+    token === 'contact-support' ||
+    token === 'contact'
+  ) {
+    return 'support';
+  }
   for (const route of PUBLIC_ROUTES) {
-    if (cleaned === route) {
+    if (token === route) {
       return route;
     }
   }
@@ -35,11 +46,26 @@ export function resolvePublicRoute(
   search = ''
 ): PublicRoute | null {
   const normalizedPath = pathname.replace(/\/+$/, '').toLowerCase();
-  if (normalizedPath === '/about-us' || normalizedPath.endsWith('/about-us')) {
+  if (
+    normalizedPath === '/about-us' ||
+    normalizedPath.endsWith('/about-us')
+  ) {
     return 'about';
   }
   if (normalizedPath === '/signin' || normalizedPath.endsWith('/signin')) {
     return 'login';
+  }
+  if (
+    normalizedPath === '/support' ||
+    normalizedPath.endsWith('/support') ||
+    normalizedPath === '/contact-us' ||
+    normalizedPath.endsWith('/contact-us') ||
+    normalizedPath === '/contact-support' ||
+    normalizedPath.endsWith('/contact-support') ||
+    normalizedPath === '/contact' ||
+    normalizedPath.endsWith('/contact')
+  ) {
+    return 'support';
   }
   for (const route of PUBLIC_ROUTES) {
     if (
@@ -56,6 +82,18 @@ export function resolvePublicRoute(
   }
   if (normalizedHash === '#/signin' || normalizedHash === '#signin') {
     return 'login';
+  }
+  if (
+    normalizedHash === '#/support' ||
+    normalizedHash === '#support' ||
+    normalizedHash === '#/contact-us' ||
+    normalizedHash === '#contact-us' ||
+    normalizedHash === '#/contact-support' ||
+    normalizedHash === '#contact-support' ||
+    normalizedHash === '#/contact' ||
+    normalizedHash === '#contact'
+  ) {
+    return 'support';
   }
   for (const route of PUBLIC_ROUTES) {
     if (
@@ -104,6 +142,8 @@ export function getPublicPageTitle(route: PublicRoute | null): string {
       return 'Privacy Policy — RevenuePilot AI';
     case 'refund':
       return 'Refund Policy — RevenuePilot AI';
+    case 'support':
+      return 'Contact Support — RevenuePilot AI';
     case 'login':
       return 'Sign In — RevenuePilot AI';
     case 'signup':

@@ -25,7 +25,7 @@ interface PricingViewProps {
 }
 
 const PLAN_FEATURES = [
-  'Private Cloud Firestore lead and quote pipeline with multi-device sync',
+  'Secure cloud-based lead and quote management with multi-device sync',
   'Automated detection of 48-hour stalled quotes and unanswered inquiries',
   'Recurring customer service interval tracking and overdue repeat alerts',
   'AI Follow-Up Studio in 10 languages for WhatsApp, SMS, email, and calls',

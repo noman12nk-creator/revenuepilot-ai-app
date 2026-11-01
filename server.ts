@@ -365,6 +365,23 @@ async function startServer() {
 
   // Require a valid, verified Firebase ID token for all server-side Gemini AI endpoints
   app.use("/api/ai", requireFirebaseAuth);
+  app.get("/api/ai/firebase-admin-check", async (_req: Request, res: Response) => {
+  try {
+    await adminDb.listCollections();
+
+    res.json({
+      success: true,
+      message: "Firebase Admin connected successfully",
+    });
+  } catch (error) {
+    console.error("Firebase Admin check failed:", error);
+
+    res.status(500).json({
+      success: false,
+      error: "Firebase Admin connection failed",
+    });
+  }
+});
 
   // 1. Daily Executive Business Briefing
   app.post("/api/ai/daily-briefing", async (req: Request, res: Response) => {

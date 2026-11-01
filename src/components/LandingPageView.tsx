@@ -620,12 +620,13 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
                 </p>
 
                 <h1 className="font-display text-[clamp(2.25rem,4vw,3.5rem)] font-bold tracking-tight text-[#0B192C] leading-[1.08] text-balance">
-                  Turn More Leads Into Sales Opportunities.
+                 Turn More Leads Into Customers — Without Losing Track of Follow-Ups.
                 </h1>
 
                 <p className="text-base sm:text-lg text-slate-600 leading-relaxed max-w-xl">
-                  Organize your leads, prepare smarter follow-ups, and discover
-                  your next sales action with AI.
+                 Stop juggling customer inquiries, quotes, and follow-ups across scattered
+messages and spreadsheets. Keep every lead organized, spot opportunities
+that need attention, and prepare personalized AI follow-ups in minutes.
                 </p>
 
                 <div className="flex flex-wrap items-center gap-3 pt-1">

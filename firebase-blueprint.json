@@ -275,6 +275,112 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "SupportRequest": {
+      "title": "SupportRequest",
+      "description": "Customer or visitor support inquiry submitted through the dedicated Contact Support page.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique support request document identifier.",
+          "minLength": 8,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Full name of the person submitting the support request.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Reply-to email address for support follow-up.",
+          "minLength": 5,
+          "maxLength": 160,
+          "pattern": "^[a-zA-Z0-9._%+\\-]+@[a-zA-Z0-9.\\-]+\\.[a-zA-Z]{2,63}$"
+        },
+        "category": {
+          "type": "string",
+          "description": "Support inquiry topic selected by the requester.",
+          "enum": [
+            "Account & Workspace",
+            "Technical Issue",
+            "AI Follow-Up & Briefings",
+            "Billing & Subscriptions",
+            "General Question"
+          ],
+          "minLength": 5,
+          "maxLength": 60
+        },
+        "subject": {
+          "type": "string",
+          "description": "Short summary of the support request.",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "message": {
+          "type": "string",
+          "description": "Detailed description of the support question or issue.",
+          "minLength": 10,
+          "maxLength": 4000
+        },
+        "businessName": {
+          "type": "string",
+          "description": "Optional business or workspace name provided by the requester.",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "submitterUid": {
+          "type": "string",
+          "description": "Authenticated Firebase UID when submitted while signed in, or empty string for logged-out visitors.",
+          "minLength": 0,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$"
+        },
+        "isAuthenticated": {
+          "type": "boolean",
+          "description": "True when submitted by an authenticated Firebase user, false for logged-out visitors."
+        },
+        "status": {
+          "type": "string",
+          "description": "Support ticket workflow status.",
+          "enum": [
+            "open",
+            "in_progress",
+            "resolved"
+          ],
+          "minLength": 4,
+          "maxLength": 20
+        },
+        "sourcePath": {
+          "type": "string",
+          "description": "URL path from which the support request was submitted.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the support request was created."
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "email",
+        "category",
+        "subject",
+        "message",
+        "businessName",
+        "submitterUid",
+        "isAuthenticated",
+        "status",
+        "sourcePath",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -285,6 +391,10 @@
     "/workspaces/{workspaceId}/leads/{leadId}": {
       "schema": "Lead",
       "description": "Stores customer leads, revenue recovery details, and follow-up drafts isolated within the owner's workspace."
+    },
+    "/supportRequests/{requestId}": {
+      "schema": "SupportRequest",
+      "description": "Stores support requests submitted from the public or authenticated Contact Support page."
     }
   }
 }

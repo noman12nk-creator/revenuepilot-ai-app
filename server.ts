@@ -441,79 +441,134 @@ async function startServer() {
   app.use("/api/ai", requireFirebaseAuth);
 
   // Create an automation task (does not send messages)
-  app.post(
-    "/api/ai/automation-tasks",
-    async (req: Request, res: Response) => {
-      try {
-        const userId = (req as Request & { userId: string }).userId;
+ app.post(
+  "/api/ai/automation-tasks",
+  async (req: Request, res: Response) => {
+    try {
+      const userId = (req as Request & { userId: string }).userId;
 
-        const { leadId, channel, type, scheduledAt } = req.body ?? {};
+      const { leadId, channel, type, scheduledAt } = req.body ?? {};
 
-        if (
-          typeof leadId !== "string" ||
-          !leadId.trim() ||
-          !["email", "whatsapp"].includes(channel) ||
-          !["instant_reply", "follow_up"].includes(type) ||
-          typeof scheduledAt !== "string" ||
-          !Number.isFinite(Date.parse(scheduledAt)) ||
-          Date.parse(scheduledAt) <= Date.now()
-        ) {
-          res.status(400).json({
-            success: false,
-            error: "Invalid automation task details.",
-          });
-          return;
-        }
-
-        const workspaceRef = adminDb
-          .collection("workspaces")
-          .doc(userId);
-
-        const leadRef = workspaceRef
-          .collection("leads")
-          .doc(leadId.trim());
-
-        const leadSnapshot = await leadRef.get();
-
-        if (!leadSnapshot.exists) {
-          res.status(404).json({
-            success: false,
-            error: "Lead not found in your workspace.",
-          });
-          return;
-        }
-
-        const now = new Date().toISOString();
-
-        const taskRef = await workspaceRef
-          .collection("automationTasks")
-          .add({
-            leadId: leadId.trim(),
-            channel,
-            type,
-            status: "scheduled",
-            scheduledAt: new Date(scheduledAt).toISOString(),
-            attempts: 0,
-            createdAt: now,
-            updatedAt: now,
-          });
-
-        res.status(201).json({
-          success: true,
-          message: "Automation task created successfully.",
-          taskId: taskRef.id,
-        });
-      } catch (error) {
-        console.error("Automation task creation failed:", error);
-
-        res.status(500).json({
+      if (
+        typeof leadId !== "string" ||
+        !leadId.trim() ||
+        !["email", "whatsapp"].includes(channel) ||
+        !["instant_reply", "follow_up"].includes(type) ||
+        typeof scheduledAt !== "string" ||
+        !Number.isFinite(Date.parse(scheduledAt)) ||
+        Date.parse(scheduledAt) <= Date.now()
+      ) {
+        res.status(400).json({
           success: false,
-          error: "Could not create automation task.",
+          error: "Invalid automation task details.",
         });
+        return;
       }
-    }
-  );
 
+      const supabaseUrl = process.env.SUPABASE_URL;
+      const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+      if (!supabaseUrl || !supabaseKey) {
+        res.status(503).json({
+          success: false,
+          error: "Supabase server configuration is missing.",
+        });
+        return;
+      }
+
+      const workspaceRef = adminDb
+        .collection("workspaces")
+        .doc(userId);
+
+      const leadRef = workspaceRef
+        .collection("leads")
+        .doc(leadId.trim());
+
+      const leadSnapshot = await leadRef.get();
+
+      if (!leadSnapshot.exists) {
+        res.status(404).json({
+          success: false,
+          error: "Lead not found in your workspace.",
+        });
+        return;
+      }
+
+      const scheduledDate = new Date(scheduledAt).toISOString();
+      const now = new Date().toISOString();
+
+      const taskRef = await workspaceRef
+        .collection("automationTasks")
+        .add({
+          leadId: leadId.trim(),
+          channel,
+          type,
+          status: "scheduled",
+          scheduledAt: scheduledDate,
+          attempts: 0,
+          createdAt: now,
+          updatedAt: now,
+        });
+
+      const supabaseResponse = await fetch(
+        `${supabaseUrl.replace(/\/$/, "")}/rest/v1/autopilot_tasks`,
+        {
+          method: "POST",
+          headers: {
+            apikey: supabaseKey,
+            Authorization: `Bearer ${supabaseKey}`,
+            "Content-Type": "application/json",
+            Prefer: "return=minimal",
+          },
+          body: JSON.stringify({
+            workspace_id: userId,
+            task_type: type,
+            payload: {
+              userId,
+              leadId: leadId.trim(),
+              channel,
+              type,
+              firestoreTaskId: taskRef.id,
+            },
+            status: "scheduled",
+            scheduled_at: scheduledDate,
+            idempotency_key: `${userId}:${taskRef.id}`,
+          }),
+        }
+      );
+
+      if (!supabaseResponse.ok) {
+        const errorDetails = await supabaseResponse.text();
+
+        console.error("Supabase task insert failed:", errorDetails);
+
+        await taskRef.update({
+          status: "sync_failed",
+          updatedAt: new Date().toISOString(),
+        });
+
+        res.status(502).json({
+          success: false,
+          error: "Task could not be synced to the automation queue.",
+        });
+        return;
+      }
+
+      res.status(201).json({
+        success: true,
+        message: "Automation task saved to Firestore and Supabase.",
+        taskId: taskRef.id,
+      });
+    } catch (error) {
+      console.error("Automation task creation failed:", error);
+
+      res.status(500).json({
+        success: false,
+        error: "Could not create automation task.",
+      });
+    }
+  }
+);
   // Firebase Admin workspace connection check
   app.get(
     "/api/ai/firebase-admin-check",

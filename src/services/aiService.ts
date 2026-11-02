@@ -1,3 +1,4 @@
+
 import { getValidIdToken } from '../lib/firebase';
 import {
   AdvisorResponse,
@@ -53,6 +54,7 @@ function fetchRawWithTimeout(
     })();
   });
 }
+
 export async function testFirebaseAdminConnection(): Promise<string> {
   const idToken = await getValidIdToken();
 
@@ -99,7 +101,9 @@ async function postJson<T>(path: string, payload: unknown): Promise<T> {
 
       let data: Record<string, unknown>;
       try {
-        data = trimmedBody ? (JSON.parse(trimmedBody) as Record<string, unknown>) : {};
+        data = trimmedBody
+          ? (JSON.parse(trimmedBody) as Record<string, unknown>)
+          : {};
       } catch {
         throw new Error(
           'Received an unreadable response from the AI server. Please try again.'
@@ -253,6 +257,7 @@ export async function fetchBusinessAdvisor(params: {
     [LeadStage.Won]: 0,
     [LeadStage.Lost]: 0,
   };
+
   for (const lead of params.leads) {
     stageCounts[lead.stage] = (stageCounts[lead.stage] || 0) + 1;
   }
@@ -262,5 +267,43 @@ export async function fetchBusinessAdvisor(params: {
     metrics: params.metrics,
     stageCounts,
     question: params.question,
+  });
+}
+
+// Schedule a follow-up task through the authenticated backend.
+export async function scheduleAutomationTask(params: {
+  leadId: string;
+  channel: 'email' | 'whatsapp';
+  type: 'instant_reply' | 'follow_up';
+  scheduledAt: string;
+  message: string;
+  subject?: string;
+}): Promise<{
+  success: boolean;
+  message: string;
+  taskId: string;
+}> {
+  if (!params.leadId || params.leadId === 'quick-draft') {
+    throw new Error('Please select a saved customer lead first.');
+  }
+
+  if (!params.message.trim()) {
+    throw new Error('Please enter a follow-up message.');
+  }
+
+  const scheduledTime = new Date(params.scheduledAt);
+
+  if (
+    Number.isNaN(scheduledTime.getTime()) ||
+    scheduledTime.getTime() <= Date.now()
+  ) {
+    throw new Error('Please select a future date and time.');
+  }
+
+  return postJson('/api/ai/automation-tasks', {
+    ...params,
+    scheduledAt: scheduledTime.toISOString(),
+    message: params.message.trim(),
+    subject: params.subject?.trim() || undefined,
   });
 }

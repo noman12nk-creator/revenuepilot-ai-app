@@ -23,7 +23,10 @@ const firebaseAdminApp =
         credential: cert(serviceAccount),
       });
 
-const adminDb = getFirestore(firebaseAdminApp);
+const adminDb = getFirestore(
+  firebaseAdminApp,
+  "ai-studio-revenuepilotai-3941209c-0b2c-4236-87e7-26bc46752135"
+);
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

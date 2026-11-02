@@ -441,13 +441,23 @@ async function startServer() {
   app.use("/api/ai", requireFirebaseAuth);
 
   // Create an automation task (does not send messages)
- app.post(
+
+app.post(
   "/api/ai/automation-tasks",
   async (req: Request, res: Response) => {
+    let taskRef: FirebaseFirestore.DocumentReference | null = null;
+
     try {
       const userId = (req as Request & { userId: string }).userId;
 
-      const { leadId, channel, type, scheduledAt } = req.body ?? {};
+      const {
+        leadId,
+        channel,
+        type,
+        scheduledAt,
+        message,
+        subject,
+      } = req.body ?? {};
 
       if (
         typeof leadId !== "string" ||
@@ -456,11 +466,16 @@ async function startServer() {
         !["instant_reply", "follow_up"].includes(type) ||
         typeof scheduledAt !== "string" ||
         !Number.isFinite(Date.parse(scheduledAt)) ||
-        Date.parse(scheduledAt) <= Date.now()
+        Date.parse(scheduledAt) <= Date.now() ||
+        typeof message !== "string" ||
+        !message.trim() ||
+        message.length > 10000 ||
+        (subject !== undefined &&
+          (typeof subject !== "string" || subject.length > 300))
       ) {
         res.status(400).json({
           success: false,
-          error: "Invalid automation task details.",
+          error: "Invalid task details or message content.",
         });
         return;
       }
@@ -494,10 +509,31 @@ async function startServer() {
         return;
       }
 
+      const lead = leadSnapshot.data() ?? {};
+
+      const recipient =
+        channel === "email"
+          ? lead.email
+          : lead.phone;
+
+      if (
+        typeof recipient !== "string" ||
+        !recipient.trim()
+      ) {
+        res.status(400).json({
+          success: false,
+          error:
+            channel === "email"
+              ? "This lead has no email address."
+              : "This lead has no phone number.",
+        });
+        return;
+      }
+
       const scheduledDate = new Date(scheduledAt).toISOString();
       const now = new Date().toISOString();
 
-      const taskRef = await workspaceRef
+      taskRef = await workspaceRef
         .collection("automationTasks")
         .add({
           leadId: leadId.trim(),
@@ -505,6 +541,10 @@ async function startServer() {
           type,
           status: "scheduled",
           scheduledAt: scheduledDate,
+          message: message.trim(),
+          subject: typeof subject === "string" ? subject.trim() : "",
+          recipient: recipient.trim(),
+          consentStatus: "pending_verification",
           attempts: 0,
           createdAt: now,
           updatedAt: now,
@@ -528,7 +568,11 @@ async function startServer() {
               leadId: leadId.trim(),
               channel,
               type,
+              recipient: recipient.trim(),
+              message: message.trim(),
+              subject: typeof subject === "string" ? subject.trim() : "",
               firestoreTaskId: taskRef.id,
+              consent_status: "pending_verification",
             },
             status: "scheduled",
             scheduled_at: scheduledDate,
@@ -536,6 +580,49 @@ async function startServer() {
           }),
         }
       );
+
+      if (!supabaseResponse.ok) {
+        const details = await supabaseResponse.text();
+        console.error("Supabase task insert failed:", details);
+
+        await taskRef.update({
+          status: "failed",
+          updatedAt: new Date().toISOString(),
+        });
+
+        res.status(502).json({
+          success: false,
+          error: "Task could not be synced to the automation queue.",
+        });
+        return;
+      }
+
+      res.status(201).json({
+        success: true,
+        message: "Task saved to Firestore and Supabase queue.",
+        taskId: taskRef.id,
+      });
+    } catch (error) {
+      console.error("Automation task creation failed:", error);
+
+      if (taskRef) {
+        try {
+          await taskRef.update({
+            status: "failed",
+            updatedAt: new Date().toISOString(),
+          });
+        } catch (rollbackError) {
+          console.error("Task rollback failed:", rollbackError);
+        }
+      }
+
+      res.status(500).json({
+        success: false,
+        error: "Could not create automation task.",
+      });
+    }
+  }
+);
 
       if (!supabaseResponse.ok) {
         const errorDetails = await supabaseResponse.text();

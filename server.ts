@@ -543,7 +543,7 @@ async function startServer() {
         console.error("Supabase task insert failed:", errorDetails);
 
         await taskRef.update({
-          status: "sync_failed",
+          status: "failed",
           updatedAt: new Date().toISOString(),
         });
 

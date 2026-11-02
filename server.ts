@@ -337,6 +337,20 @@ function validateDailyBriefing(
 
 async function startServer() {
   const app = express();
+  app.post("/api/cron/process", async (req: Request, res: Response) => {
+  const expectedSecret = process.env.AUTOPILOT_CRON_SECRET;
+  const receivedSecret = req.headers["x-cron-secret"];
+
+  if (!expectedSecret || receivedSecret !== expectedSecret) {
+    res.status(401).json({ success: false, error: "Unauthorized" });
+    return;
+  }
+
+  res.json({
+    success: true,
+    message: "Secure cron endpoint connected. No tasks processed yet.",
+  });
+});
 
   app.use(express.json({ limit: "1mb" }));
 

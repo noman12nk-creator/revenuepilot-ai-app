@@ -8,6 +8,7 @@ import { GoogleGenAI, Type } from "@google/genai";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { cert, getApps, initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
+
 const serviceAccountJson = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
 
 if (!serviceAccountJson) {
@@ -32,12 +33,16 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const firebaseConfig = JSON.parse(
-  fs.readFileSync(path.resolve(__dirname, "firebase-applet-config.json"), "utf-8")
+  fs.readFileSync(
+    path.resolve(__dirname, "firebase-applet-config.json"),
+    "utf-8"
+  )
 ) as { projectId: string };
 
 const MODEL_NAME = "gemini-3.1-flash-lite";
 const AI_REQUEST_TIMEOUT_MS = 20000;
 const FIREBASE_PROJECT_ID = firebaseConfig.projectId;
+
 const FIREBASE_JWKS = createRemoteJWKSet(
   new URL(
     "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com"
@@ -50,6 +55,7 @@ async function requireFirebaseAuth(
   next: NextFunction
 ): Promise<void> {
   const authHeader = req.headers.authorization || "";
+
   if (!authHeader.startsWith("Bearer ")) {
     res.status(401).json({
       error: "Authentication required. Please sign in to use RevenuePilot AI.",
@@ -58,6 +64,7 @@ async function requireFirebaseAuth(
   }
 
   const idToken = authHeader.slice("Bearer ".length).trim();
+
   if (!idToken) {
     res.status(401).json({
       error: "Authentication required. Please sign in to use RevenuePilot AI.",
@@ -79,7 +86,7 @@ async function requireFirebaseAuth(
       return;
     }
 
-       if (payload.email_verified !== true) {
+    if (payload.email_verified !== true) {
       res.status(401).json({
         error:
           "Please verify your email address before using RevenuePilot AI.",
@@ -99,11 +106,13 @@ async function requireFirebaseAuth(
 
 function getAIClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
+
   if (!apiKey || apiKey === "MY_GEMINI_API_KEY") {
     throw new Error(
       "API_KEY_MISSING: GEMINI_API_KEY is not configured. Add it in the Settings > Secrets panel."
     );
   }
+
   return new GoogleGenAI({
     apiKey,
     httpOptions: {
@@ -116,9 +125,11 @@ function getAIClient(): GoogleGenAI {
 
 function parseJsonResponse<T>(rawText: string | undefined): T {
   const trimmed = (rawText || "").trim();
+
   if (!trimmed) {
     throw new Error("EMPTY_AI_RESPONSE: AI returned an empty response.");
   }
+
   const cleaned = trimmed
     .replace(/^```(?:json)?\s*/i, "")
     .replace(/\s*```$/i, "")
@@ -129,9 +140,11 @@ function parseJsonResponse<T>(rawText: string | undefined): T {
   } catch {
     const firstBrace = cleaned.indexOf("{");
     const lastBrace = cleaned.lastIndexOf("}");
+
     if (firstBrace !== -1 && lastBrace > firstBrace) {
       return JSON.parse(cleaned.slice(firstBrace, lastBrace + 1)) as T;
     }
+
     throw new Error("INVALID_AI_JSON: AI returned malformed JSON.");
   }
 }
@@ -141,14 +154,17 @@ async function callWithRetry<T>(
   retries = 1
 ): Promise<T> {
   let lastError: unknown;
+
   for (let attempt = 0; attempt <= retries; attempt++) {
     try {
       const signal = AbortSignal.timeout(AI_REQUEST_TIMEOUT_MS);
       return await fn(signal);
     } catch (err: unknown) {
       lastError = err;
+
       const errName = err instanceof Error ? err.name : "";
       const msg = err instanceof Error ? err.message : String(err);
+
       const isTransient =
         errName === "TimeoutError" ||
         errName === "AbortError" ||
@@ -165,20 +181,29 @@ async function callWithRetry<T>(
         msg.includes("EMPTY_AI_RESPONSE") ||
         msg.includes("INVALID_AI_JSON") ||
         msg.includes("INVALID_AI_SHAPE");
+
       if (!isTransient || attempt === retries) {
         break;
       }
-      await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1)));
+
+      await new Promise((resolve) =>
+        setTimeout(resolve, 400 * (attempt + 1))
+      );
     }
   }
+
   throw lastError;
 }
 
 // Note: Avoid HTTP 403, 502, 503, and 504 because the container Nginx proxy
 // has `proxy_intercept_errors on` for those codes and replaces JSON bodies with HTML.
-function formatApiError(err: unknown): { status: number; message: string } {
+function formatApiError(err: unknown): {
+  status: number;
+  message: string;
+} {
   const errName = err instanceof Error ? err.name : "";
   const raw = err instanceof Error ? err.message : String(err);
+
   console.error("[RevenuePilot AI API Error]:", errName, raw);
 
   if (
@@ -193,6 +218,7 @@ function formatApiError(err: unknown): { status: number; message: string } {
         "Please check your GEMINI_API_KEY (or select one if not set) in the Settings > Secrets panel.",
     };
   }
+
   if (raw.includes("RESOURCE_EXHAUSTED") || raw.includes("429")) {
     return {
       status: 429,
@@ -200,6 +226,7 @@ function formatApiError(err: unknown): { status: number; message: string } {
         "API quota reached. Upgrading to a paid tier increases quota—you can select a billing-enabled key in Settings > Secrets.",
     };
   }
+
   if (raw.includes("INVALID_ARGUMENT") || raw.includes("400")) {
     return {
       status: 400,
@@ -207,6 +234,7 @@ function formatApiError(err: unknown): { status: number; message: string } {
         "Invalid request parameters sent to the AI service. Please verify the pipeline details and try again.",
     };
   }
+
   if (raw.includes("NOT_FOUND") || raw.includes("404")) {
     return {
       status: 500,
@@ -214,6 +242,7 @@ function formatApiError(err: unknown): { status: number; message: string } {
         "The configured AI model is temporarily unavailable. Please try again shortly.",
     };
   }
+
   if (raw.includes("LANGUAGE_VERIFICATION_FAILED")) {
     return {
       status: 500,
@@ -221,6 +250,7 @@ function formatApiError(err: unknown): { status: number; message: string } {
         "Generated draft did not match the selected language or customer details. Please click Generate AI Message again.",
     };
   }
+
   if (
     errName === "TimeoutError" ||
     errName === "AbortError" ||
@@ -235,6 +265,7 @@ function formatApiError(err: unknown): { status: number; message: string } {
         "The AI service took too long to respond. Please click Generate Live AI Briefing again.",
     };
   }
+
   if (
     raw.includes("EMPTY_AI_RESPONSE") ||
     raw.includes("INVALID_AI_JSON") ||
@@ -246,9 +277,11 @@ function formatApiError(err: unknown): { status: number; message: string } {
         "The AI service returned an incomplete response. Please click Generate Live AI Briefing again.",
     };
   }
+
   return {
     status: 500,
-    message: "Unable to complete AI generation right now. Please try again in a moment.",
+    message:
+      "Unable to complete AI generation right now. Please try again in a moment.",
   };
 }
 
@@ -262,10 +295,17 @@ interface DailyBriefingPayload {
   }>;
 }
 
-function validateDailyBriefing(raw: Partial<DailyBriefingPayload> | null | undefined): DailyBriefingPayload {
-  const headline = typeof raw?.headline === "string" ? raw.headline.trim() : "";
+function validateDailyBriefing(
+  raw: Partial<DailyBriefingPayload> | null | undefined
+): DailyBriefingPayload {
+  const headline =
+    typeof raw?.headline === "string" ? raw.headline.trim() : "";
+
   const priorityAction =
-    typeof raw?.priorityAction === "string" ? raw.priorityAction.trim() : "";
+    typeof raw?.priorityAction === "string"
+      ? raw.priorityAction.trim()
+      : "";
+
   const rawInsights = Array.isArray(raw?.insights) ? raw.insights : [];
 
   const insights = rawInsights
@@ -273,7 +313,9 @@ function validateDailyBriefing(raw: Partial<DailyBriefingPayload> | null | undef
       title: typeof item?.title === "string" ? item.title.trim() : "",
       detail: typeof item?.detail === "string" ? item.detail.trim() : "",
       impactLabel:
-        typeof item?.impactLabel === "string" ? item.impactLabel.trim() : "",
+        typeof item?.impactLabel === "string"
+          ? item.impactLabel.trim()
+          : "",
     }))
     .filter((item) => item.title && item.detail);
 
@@ -295,13 +337,15 @@ function validateDailyBriefing(raw: Partial<DailyBriefingPayload> | null | undef
 
 async function startServer() {
   const app = express();
+
   app.use(express.json({ limit: "1mb" }));
 
   app.get("/api/health", (_req: Request, res: Response) => {
     res.json({ status: "ok" });
   });
 
-  // Public read-only Paddle client checkout config (never exposes secret pdl_ API keys or GEMINI_API_KEY)
+  // Public read-only Paddle client checkout config
+  // Never exposes secret pdl_ API keys or GEMINI_API_KEY
   app.get("/api/billing/config", (_req: Request, res: Response) => {
     const rawToken = (
       process.env.VITE_PADDLE_CLIENT_TOKEN ||
@@ -309,6 +353,7 @@ async function startServer() {
       process.env.NEXT_PUBLIC_PADDLE_CLIENT_TOKEN ||
       ""
     ).trim();
+
     const safeClientToken =
       rawToken &&
       !rawToken.startsWith("pdl_") &&
@@ -322,9 +367,13 @@ async function startServer() {
       process.env.NEXT_PUBLIC_PADDLE_SELLER_ID ||
       ""
     ).trim();
+
     const numericSeller = Number(rawSellerId);
+
     const sellerId =
-      rawSellerId && Number.isInteger(numericSeller) && numericSeller > 0
+      rawSellerId &&
+      Number.isInteger(numericSeller) &&
+      numericSeller > 0
         ? numericSeller
         : null;
 
@@ -336,6 +385,7 @@ async function startServer() {
     )
       .trim()
       .toLowerCase();
+
     const environment =
       rawEnv === "sandbox" || safeClientToken.startsWith("test_")
         ? "sandbox"
@@ -348,6 +398,7 @@ async function startServer() {
       process.env.NEXT_PUBLIC_PADDLE_MONTHLY_PRICE_ID ||
       ""
     ).trim();
+
     const annualPriceId = (
       process.env.VITE_PADDLE_ANNUAL_PRICE_ID ||
       process.env.PADDLE_ANNUAL_PRICE_ID ||
@@ -363,52 +414,134 @@ async function startServer() {
       clientToken: safeClientToken,
       ...(sellerId ? { sellerId } : {}),
       environment,
-      monthlyPriceId: monthlyPriceId.startsWith("MY_") ? "" : monthlyPriceId,
-      annualPriceId: annualPriceId.startsWith("MY_") ? "" : annualPriceId,
+      monthlyPriceId: monthlyPriceId.startsWith("MY_")
+        ? ""
+        : monthlyPriceId,
+      annualPriceId: annualPriceId.startsWith("MY_")
+        ? ""
+        : annualPriceId,
     });
   });
 
-  // Require a valid, verified Firebase ID token for all server-side Gemini AI endpoints
+  // Require a valid, verified Firebase ID token for all server-side AI endpoints
   app.use("/api/ai", requireFirebaseAuth);
- app.get(
-  "/api/ai/firebase-admin-check",
-  async (req: Request, res: Response) => {
-    try {
-      const userId = (req as Request & { userId: string }).userId;
 
-      const workspaceSnapshot = await adminDb
-        .collection("workspaces")
-        .doc(userId)
-        .get();
+  // Create an automation task (does not send messages)
+  app.post(
+    "/api/ai/automation-tasks",
+    async (req: Request, res: Response) => {
+      try {
+        const userId = (req as Request & { userId: string }).userId;
 
-      res.json({
-        success: true,
-        message: workspaceSnapshot.exists
-          ? "Firebase Admin can access your workspace successfully."
-          : "Firebase Admin connected, but your workspace is not created yet.",
-        workspaceExists: workspaceSnapshot.exists,
-      });
-    } catch (error) {
-      console.error("Firebase workspace check failed:", error);
+        const { leadId, channel, type, scheduledAt } = req.body ?? {};
 
-      res.status(500).json({
-        success: false,
-        error: "Firebase workspace check failed.",
-      });
+        if (
+          typeof leadId !== "string" ||
+          !leadId.trim() ||
+          !["email", "whatsapp"].includes(channel) ||
+          !["instant_reply", "follow_up"].includes(type) ||
+          typeof scheduledAt !== "string" ||
+          !Number.isFinite(Date.parse(scheduledAt)) ||
+          Date.parse(scheduledAt) <= Date.now()
+        ) {
+          res.status(400).json({
+            success: false,
+            error: "Invalid automation task details.",
+          });
+          return;
+        }
+
+        const workspaceRef = adminDb
+          .collection("workspaces")
+          .doc(userId);
+
+        const leadRef = workspaceRef
+          .collection("leads")
+          .doc(leadId.trim());
+
+        const leadSnapshot = await leadRef.get();
+
+        if (!leadSnapshot.exists) {
+          res.status(404).json({
+            success: false,
+            error: "Lead not found in your workspace.",
+          });
+          return;
+        }
+
+        const now = new Date().toISOString();
+
+        const taskRef = await workspaceRef
+          .collection("automationTasks")
+          .add({
+            leadId: leadId.trim(),
+            channel,
+            type,
+            status: "scheduled",
+            scheduledAt: new Date(scheduledAt).toISOString(),
+            attempts: 0,
+            createdAt: now,
+            updatedAt: now,
+          });
+
+        res.status(201).json({
+          success: true,
+          message: "Automation task created successfully.",
+          taskId: taskRef.id,
+        });
+      } catch (error) {
+        console.error("Automation task creation failed:", error);
+
+        res.status(500).json({
+          success: false,
+          error: "Could not create automation task.",
+        });
+      }
     }
-  }
-);
+  );
+
+  // Firebase Admin workspace connection check
+  app.get(
+    "/api/ai/firebase-admin-check",
+    async (req: Request, res: Response) => {
+      try {
+        const userId = (req as Request & { userId: string }).userId;
+
+        const workspaceSnapshot = await adminDb
+          .collection("workspaces")
+          .doc(userId)
+          .get();
+
+        res.json({
+          success: true,
+          message: workspaceSnapshot.exists
+            ? "Firebase Admin can access your workspace successfully."
+            : "Firebase Admin connected, but your workspace is not created yet.",
+          workspaceExists: workspaceSnapshot.exists,
+        });
+      } catch (error) {
+        console.error("Firebase workspace check failed:", error);
+
+        res.status(500).json({
+          success: false,
+          error: "Firebase workspace check failed.",
+        });
+      }
+    }
+  );
 
   // 1. Daily Executive Business Briefing
-  app.post("/api/ai/daily-briefing", async (req: Request, res: Response) => {
-    try {
-      const { business, metrics, topOpportunities } = req.body ?? {};
-      const ai = getAIClient();
+  app.post(
+    "/api/ai/daily-briefing",
+    async (req: Request, res: Response) => {
+      try {
+        const { business, metrics, topOpportunities } = req.body ?? {};
+        const ai = getAIClient();
 
-      const totalLeadsCount = Number(metrics?.totalLeads ?? 0);
-      const isEmptyWorkspace = totalLeadsCount === 0;
+        const totalLeadsCount = Number(metrics?.totalLeads ?? 0);
+        const isEmptyWorkspace = totalLeadsCount === 0;
 
-      const prompt = `Analyze today's live business pipeline for "${business?.businessName || "My Business"}" (${business?.industry || "Small Service Business"} in ${business?.country || "United States"}, currency ${business?.currencyCode || "USD"} ${business?.currencySymbol || "$"}).
+        const prompt = `Analyze today's live business pipeline for "${business?.businessName || "My Business"}" (${business?.industry || "Small Service Business"} in ${business?.country || "United States"}, currency ${business?.currencyCode || "USD"} ${business?.currencySymbol || "$"}).
 
 Current Pipeline Snapshot:
 - Total Leads: ${totalLeadsCount}
@@ -423,68 +556,70 @@ ${JSON.stringify(topOpportunities ?? [], null, 2)}
 
 ${
   isEmptyWorkspace
-    ? `IMPORTANT EMPTY WORKSPACE RULE: This workspace currently has 0 customer leads and ${business?.currencySymbol || "$"}0 in pipeline revenue. Do NOT invent or fabricate any customer names, quotes, or revenue figures. Write a welcoming, practical day-one briefing in ${business?.language || "English"} explaining that the pipeline currently has 0 leads and giving 3 concrete steps to set up their profile, log incoming inquiries, and capture fast quote follow-ups.`
-    : `Write a concise, practical daily business briefing in ${business?.language || "English"} tailored to a busy small service business owner. Provide a non-empty headline, a concrete next-30-minute priorityAction, and 3 actionable insights citing real customer names and exact currency figures from the snapshot. Avoid generic buzzwords.`
+    ? \`IMPORTANT EMPTY WORKSPACE RULE: This workspace currently has 0 customer leads and \${business?.currencySymbol || "$"}0 in pipeline revenue. Do NOT invent or fabricate any customer names, quotes, or revenue figures. Write a welcoming, practical day-one briefing in \${business?.language || "English"} explaining that the pipeline currently has 0 leads and giving 3 concrete steps to set up their profile, log incoming inquiries, and capture fast quote follow-ups.\`
+    : \`Write a concise, practical daily business briefing in \${business?.language || "English"} tailored to a busy small service business owner. Provide a non-empty headline, a concrete next-30-minute priorityAction, and 3 actionable insights citing real customer names and exact currency figures from the snapshot. Avoid generic buzzwords.\`
 }`;
 
-      const validated = await callWithRetry(async (abortSignal) => {
-        const response = await ai.models.generateContent({
-          model: MODEL_NAME,
-          contents: prompt,
-          config: {
-            abortSignal,
-            systemInstruction:
-              "You are RevenuePilot AI, an operations and revenue recovery assistant for small service businesses. Provide grounded, specific, plain-spoken business insights.",
-            responseMimeType: "application/json",
-            responseSchema: {
-              type: Type.OBJECT,
-              properties: {
-                headline: {
-                  type: Type.STRING,
-                  description:
-                    "One crisp sentence summarizing today's highest-leverage revenue focus.",
-                },
-                priorityAction: {
-                  type: Type.STRING,
-                  description:
-                    "Specific action to take in the next 30 minutes, naming a real lead if available.",
-                },
-                insights: {
-                  type: Type.ARRAY,
-                  description:
-                    "3 concise, concrete pipeline insights grounded in the business snapshot.",
-                  items: {
-                    type: Type.OBJECT,
-                    properties: {
-                      title: { type: Type.STRING },
-                      detail: { type: Type.STRING },
-                      impactLabel: {
-                        type: Type.STRING,
-                        description:
-                          "Concrete metric or currency impact, e.g. '$640 in open quotes'",
+        const validated = await callWithRetry(async (abortSignal) => {
+          const response = await ai.models.generateContent({
+            model: MODEL_NAME,
+            contents: prompt,
+            config: {
+              abortSignal,
+              systemInstruction:
+                "You are RevenuePilot AI, an operations and revenue recovery assistant for small service businesses. Provide grounded, specific, plain-spoken business insights.",
+              responseMimeType: "application/json",
+              responseSchema: {
+                type: Type.OBJECT,
+                properties: {
+                  headline: {
+                    type: Type.STRING,
+                    description:
+                      "One crisp sentence summarizing today's highest-leverage revenue focus.",
+                  },
+                  priorityAction: {
+                    type: Type.STRING,
+                    description:
+                      "Specific action to take in the next 30 minutes, naming a real lead if available.",
+                  },
+                  insights: {
+                    type: Type.ARRAY,
+                    description:
+                      "3 concise, concrete pipeline insights grounded in the business snapshot.",
+                    items: {
+                      type: Type.OBJECT,
+                      properties: {
+                        title: { type: Type.STRING },
+                        detail: { type: Type.STRING },
+                        impactLabel: {
+                          type: Type.STRING,
+                          description:
+                            "Concrete metric or currency impact, e.g. '$640 in open quotes'",
+                        },
                       },
+                      required: ["title", "detail", "impactLabel"],
                     },
-                    required: ["title", "detail", "impactLabel"],
                   },
                 },
+                required: ["headline", "priorityAction", "insights"],
               },
-              required: ["headline", "priorityAction", "insights"],
             },
-          },
+          });
+
+          const parsed = parseJsonResponse<Partial<DailyBriefingPayload>>(
+            response.text
+          );
+
+          return validateDailyBriefing(parsed);
         });
 
-        const parsed = parseJsonResponse<Partial<DailyBriefingPayload>>(
-          response.text
-        );
-        return validateDailyBriefing(parsed);
-      });
-
-      res.json(validated);
-    } catch (err) {
-      const formatted = formatApiError(err);
-      res.status(formatted.status).json({ error: formatted.message });
+        res.json(validated);
+      } catch (err) {
+        const formatted = formatApiError(err);
+        res.status(formatted.status).json({ error: formatted.message });
+      }
     }
-  });
+  );
 
   const LANGUAGE_SPECS: Record<
     string,
@@ -500,55 +635,55 @@ ${
       name: "Spanish",
       nativeName: "Español",
       instructions:
-        "Write 100% of the prose in natural Spanish (Español). Translate service descriptions and notes naturally into Spanish, while keeping the customer's exact stored name (exact spelling and accents—never translate, transliterate, or autocorrect it), business name, sender name, and exact price verbatim.",
+        "Write 100% of the prose in natural Spanish (Español). Preserve the customer's exact stored name, business name, sender name, and exact price verbatim.",
     },
     french: {
       name: "French",
       nativeName: "Français",
       instructions:
-        "Write 100% of the prose in natural French (Français) with zero English sentences. Translate English service descriptions and notes naturally into French, while keeping the customer's exact stored name (exact spelling and accents), business name, sender name, and exact price verbatim.",
+        "Write 100% of the prose in natural French (Français) with zero English sentences. Preserve the customer's exact stored name, business name, sender name, and exact price verbatim.",
     },
     german: {
       name: "German",
       nativeName: "Deutsch",
       instructions:
-        "Write 100% of the prose in natural German (Deutsch). Translate service descriptions and notes naturally into German, while keeping the customer's exact stored name (exact spelling and accents), business name, sender name, and exact price verbatim.",
+        "Write 100% of the prose in natural German (Deutsch). Preserve the customer's exact stored name, business name, sender name, and exact price verbatim.",
     },
     portuguese: {
       name: "Portuguese",
       nativeName: "Português",
       instructions:
-        "Write 100% of the prose in natural Portuguese (Português). Translate service descriptions and notes naturally into Portuguese, while keeping the customer's exact stored name (exact spelling and accents), business name, sender name, and exact price verbatim.",
+        "Write 100% of the prose in natural Portuguese (Português). Preserve the customer's exact stored name, business name, sender name, and exact price verbatim.",
     },
     arabic: {
       name: "Arabic",
       nativeName: "العربية",
       instructions:
-        "Write 100% of the prose in natural Arabic using Arabic script (العربية). Translate service descriptions and notes into Arabic, EXCEPT you MUST keep the customer's exact stored name, business name, and sender name verbatim in their exact original characters, spelling, and accents (NEVER transliterate, translate, or rewrite names into Arabic script), and keep exact currency/price figures unchanged.",
+        "Write 100% of the prose in natural Arabic using Arabic script. Keep the customer's exact stored name, business name, sender name, and exact price verbatim.",
     },
     hindi: {
       name: "Hindi",
       nativeName: "हिन्दी",
       instructions:
-        "Write 100% of the prose in natural Hindi using Devanagari script (हिन्दी)—do NOT use Hinglish for sentences. CRITICAL NAME RULE: Keep the customer's exact stored name, business name, and sender name verbatim in their exact original characters, spelling, and accents (NEVER transliterate names into Devanagari, anglicize, or replace them), and keep exact currency/price figures unchanged.",
+        "Write 100% of the prose in natural Hindi using Devanagari script. Keep the customer's exact stored name, business name, sender name, and exact price verbatim.",
     },
     italian: {
       name: "Italian",
       nativeName: "Italiano",
       instructions:
-        "Write 100% of the prose in natural Italian (Italiano). Translate service descriptions and notes naturally into Italian, while keeping the customer's exact stored name (exact spelling and accents), business name, sender name, and exact price verbatim.",
+        "Write 100% of the prose in natural Italian (Italiano). Preserve the customer's exact stored name, business name, sender name, and exact price verbatim.",
     },
     japanese: {
       name: "Japanese",
       nativeName: "日本語",
       instructions:
-        "Write 100% of the prose in polite, natural Japanese (日本語, Desu/Masu form) using Japanese script (Kanji, Hiragana, Katakana). CRITICAL NAME RULE: Keep the customer's exact stored name, business name, and sender name verbatim in their exact original characters, spelling, and accents (NEVER transliterate names into Katakana or alter them), and keep exact currency/price figures unchanged.",
+        "Write 100% of the prose in polite, natural Japanese using Japanese script. Keep the customer's exact stored name, business name, sender name, and exact price verbatim.",
     },
     tagalog: {
       name: "Tagalog",
       nativeName: "Tagalog",
       instructions:
-        "Write 100% of the prose in natural, polite Tagalog / Filipino (using respectful 'po/opo' phrasing) with no English sentences. Keep the customer's exact stored name (exact spelling and accents), business name, sender name, and exact price verbatim.",
+        "Write 100% of the prose in natural, polite Tagalog / Filipino using respectful 'po/opo' phrasing. Keep the customer's exact stored name, business name, sender name, and exact price verbatim.",
     },
   };
 
@@ -559,32 +694,48 @@ ${
     if (!text || (!exactName.includes("’") && !exactName.includes("‘"))) {
       return text;
     }
+
     const asciiVariant = exactName.replace(/[’‘]/g, "'");
+
     if (asciiVariant !== exactName && text.includes(asciiVariant)) {
       return text.split(asciiVariant).join(exactName);
     }
+
     return text;
   }
 
-  function findAccentStrippedToken(text: string, exactName: string): string | null {
+  function findAccentStrippedToken(
+    text: string,
+    exactName: string
+  ): string | null {
     const tokens = exactName.split(/\s+/).filter((t) => t.length >= 2);
+
     for (const token of tokens) {
       const cleanToken = token.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, "");
+
       if (cleanToken.length < 2) continue;
+
       const stripped = cleanToken
         .normalize("NFD")
         .replace(/[\u0300-\u036f]/g, "");
-      if (stripped !== cleanToken && /^\p{Script=Latin}+$/u.test(stripped)) {
+
+      if (
+        stripped !== cleanToken &&
+        /^\p{Script=Latin}+$/u.test(stripped)
+      ) {
         const escaped = stripped.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
         const unaccentedRegex = new RegExp(
-          `(?:^|[^\\p{Script=Latin}])${escaped}(?:$|[^\\p{Script=Latin}])`,
+          \`(?:^|[^\\\\p{Script=Latin}])\${escaped}(?:$|[^\\\\p{Script=Latin}])\`,
           "iu"
         );
+
         if (unaccentedRegex.test(text)) {
           return cleanToken;
         }
       }
     }
+
     return null;
   }
 
@@ -603,11 +754,11 @@ ${
     }
   ): { valid: boolean; reason?: string } {
     const msg = (parsed.message || "").trim();
+
     if (!msg) {
       return { valid: false, reason: "Message body is empty." };
     }
 
-    // Ensure English verification translation was not leaked into the message body
     if (/english\s*(verification\s*)?translation\s*:/i.test(msg)) {
       return {
         valid: false,
@@ -617,71 +768,88 @@ ${
 
     const { customerName, businessName, ownerName, currencySymbol } = facts;
     const isEnglish = langKey === "english";
-    const combinedOutput = `${parsed.subject || ""} ${msg} ${
-      isEnglish ? "" : parsed.englishTranslation || ""
-    }`;
 
-    // 1. Verify exact verbatim customer name preservation (including spelling & accents)
+    const combinedOutput = \`\${parsed.subject || ""} \${msg} \${
+      isEnglish ? "" : parsed.englishTranslation || ""
+    }\`;
+
     if (customerName && customerName !== "Valued Customer") {
       if (!msg.includes(customerName)) {
         return {
           valid: false,
-          reason: `"message" must include the exact stored customer name "${customerName}" verbatim (exact spelling and accents—never translated, transliterated, shortened, or replaced).`,
+          reason: \`"message" must include the exact stored customer name "\${customerName}" verbatim.\`,
         };
       }
-      if (!isEnglish && !(parsed.englishTranslation || "").includes(customerName)) {
+
+      if (
+        !isEnglish &&
+        !(parsed.englishTranslation || "").includes(customerName)
+      ) {
         return {
           valid: false,
-          reason: `"englishTranslation" must preserve the exact stored customer name "${customerName}" verbatim (exact spelling and accents—never anglicized or replaced).`,
+          reason: \`"englishTranslation" must preserve the exact stored customer name "\${customerName}" verbatim.\`,
         };
       }
-      const strippedToken = findAccentStrippedToken(combinedOutput, customerName);
+
+      const strippedToken = findAccentStrippedToken(
+        combinedOutput,
+        customerName
+      );
+
       if (strippedToken) {
         return {
           valid: false,
-          reason: `Customer name accent must be preserved exactly ("${strippedToken}" in "${customerName}").`,
+          reason: \`Customer name accent must be preserved exactly ("\${strippedToken}" in "\${customerName}").\`,
         };
       }
     }
 
-    // 2. Verify exact verbatim business name preservation
     if (businessName && businessName !== "Our Team") {
       if (!msg.includes(businessName)) {
         return {
           valid: false,
-          reason: `"message" must include the exact business name "${businessName}" verbatim without translating or transliterating it.`,
+          reason: \`"message" must include the exact business name "\${businessName}" verbatim.\`,
         };
       }
-      if (!isEnglish && !(parsed.englishTranslation || "").includes(businessName)) {
+
+      if (
+        !isEnglish &&
+        !(parsed.englishTranslation || "").includes(businessName)
+      ) {
         return {
           valid: false,
-          reason: `"englishTranslation" must preserve the exact business name "${businessName}" verbatim.`,
+          reason: \`"englishTranslation" must preserve the exact business name "\${businessName}" verbatim.\`,
         };
       }
     }
 
-    // 3. Ensure currency symbol was not swapped to a different currency
     if (currencySymbol) {
       const foreignSymbols = ["$", "€", "£", "₹", "¥"].filter(
         (sym) => !currencySymbol.includes(sym)
       );
+
       for (const sym of foreignSymbols) {
         if (msg.includes(sym)) {
           return {
             valid: false,
-            reason: `Preserve the exact business currency symbol "${currencySymbol}"—do not substitute "${sym}".`,
+            reason: \`Preserve the exact business currency symbol "\${currencySymbol}"—do not substitute "\${sym}".\`,
           };
         }
       }
     }
 
     const ignoredNames = [businessName, ownerName, customerName];
-    let textToCheck = `${parsed.subject || ""} ${msg}`;
+    let textToCheck = \`\${parsed.subject || ""} \${msg}\`;
+
     for (const rawName of ignoredNames) {
       const trimmed = rawName?.trim();
+
       if (trimmed && trimmed.length > 1) {
         const escaped = trimmed.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-        textToCheck = textToCheck.replace(new RegExp(escaped, "gi"), " ");
+        textToCheck = textToCheck.replace(
+          new RegExp(escaped, "gi"),
+          " "
+        );
       }
     }
 
@@ -689,16 +857,17 @@ ${
       if (/[\u0600-\u06FF\u0900-\u097F\u3040-\u30FF]/.test(textToCheck)) {
         return { valid: false, reason: "Expected English script." };
       }
+
       const enMatches =
         textToCheck.match(
           /\b(hi|hello|dear|the|and|for|your|with|from|to|of|in|on|we|you|is|are)\b/gi
         ) || [];
+
       return enMatches.length >= 2
         ? { valid: true }
         : { valid: false, reason: "Draft does not appear to be in English." };
     }
 
-    // Non-English target languages must also include a separate English verification translation
     if (!(parsed.englishTranslation || "").trim()) {
       return {
         valid: false,
@@ -713,37 +882,53 @@ ${
 
     if (langKey === "arabic") {
       const arabicChars =
-        textToCheck.match(/[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/g) || [];
+        textToCheck.match(/[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/g) ||
+        [];
+
       if (arabicChars.length < 15 || englishLeakWords.length >= 3) {
-        return { valid: false, reason: "Message is not written in Arabic script." };
+        return {
+          valid: false,
+          reason: "Message is not written in Arabic script.",
+        };
       }
+
       return { valid: true };
     }
 
     if (langKey === "hindi") {
       const hindiChars = textToCheck.match(/[\u0900-\u097F]/g) || [];
+
       if (hindiChars.length < 15 || englishLeakWords.length >= 3) {
         return {
           valid: false,
           reason: "Message is not written in Hindi Devanagari script.",
         };
       }
+
       return { valid: true };
     }
 
     if (langKey === "japanese") {
       const jpChars =
-        textToCheck.match(/[\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FAF]/g) || [];
+        textToCheck.match(/[\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FAF]/g) ||
+        [];
+
       if (jpChars.length < 10 || englishLeakWords.length >= 3) {
-        return { valid: false, reason: "Message is not written in Japanese." };
+        return {
+          valid: false,
+          reason: "Message is not written in Japanese.",
+        };
       }
+
       return { valid: true };
     }
 
     if (englishLeakWords.length >= 2) {
       return {
         valid: false,
-        reason: `Detected English prose (${englishLeakWords.slice(0, 3).join(", ")}) instead of ${langKey}.`,
+        reason: \`Detected English prose (\${englishLeakWords
+          .slice(0, 3)
+          .join(", ")}) instead of \${langKey}.\`,
       };
     }
 
@@ -763,12 +948,14 @@ ${
     };
 
     const markerRegex = latinMarkers[langKey];
+
     if (markerRegex) {
       const matches = textToCheck.match(markerRegex) || [];
+
       if (matches.length < 2) {
         return {
           valid: false,
-          reason: `Insufficient ${langKey} vocabulary markers found in message.`,
+          reason: \`Insufficient \${langKey} vocabulary markers found in message.\`,
         };
       }
     }
@@ -777,314 +964,367 @@ ${
   }
 
   // 2. Personalized Multi-Language Customer Follow-Up Generator
-  app.post("/api/ai/followup", async (req: Request, res: Response) => {
-    try {
-      const { business, lead, language, channel, goal, customNote } = req.body ?? {};
-      const ai = getAIClient();
+  app.post(
+    "/api/ai/followup",
+    async (req: Request, res: Response) => {
+      try {
+        const { business, lead, language, channel, goal, customNote } =
+          req.body ?? {};
 
-      const requestedLanguage = String(
-        language || business?.language || "English"
-      ).trim();
-      const langKey = requestedLanguage.toLowerCase();
-      const langSpec = LANGUAGE_SPECS[langKey] || {
-        name: requestedLanguage,
-        nativeName: requestedLanguage,
-        instructions: `Write 100% of the prose in ${requestedLanguage} while keeping the customer name, business name, and exact price verbatim.`,
-      };
-      const isEnglish = langKey === "english";
+        const ai = getAIClient();
 
-      const businessName =
-        String(business?.businessName || "Our Team").trim() || "Our Team";
-      const ownerName =
-        String(business?.ownerName || "Manager").trim() || "Manager";
-      const customerName =
-        String(lead?.name || "Valued Customer").trim() || "Valued Customer";
-      const currencySymbol = String(business?.currencySymbol || "$");
-      const priceLabel = `${currencySymbol}${lead?.estimatedValue ?? 0}`;
+        const requestedLanguage = String(
+          language || business?.language || "English"
+        ).trim();
 
-      const followUpSchema = {
-        type: Type.OBJECT,
-        properties: {
-          subject: {
-            type: Type.STRING,
-            description: `Email subject line or short message preview header written ENTIRELY in ${langSpec.name} (${langSpec.nativeName}). If mentioning the customer or business name, keep "${customerName}" and "${businessName}" verbatim as stored.`,
-          },
-          message: {
-            type: Type.STRING,
-            description: `Complete ready-to-copy customer message written in ${langSpec.name} (${langSpec.nativeName}). MUST include the exact customer name "${customerName}" and business name "${businessName}" verbatim (exact spelling and accents, never translated or transliterated). Never include any English verification translation inside this field.`,
-          },
-          englishTranslation: {
-            type: Type.STRING,
-            description: isEnglish
-              ? "Must be an empty string because the target language is English."
-              : `Accurate English verification translation of the ${langSpec.name} message for the business owner. MUST also preserve "${customerName}" and "${businessName}" verbatim with exact spelling and accents. Keep strictly in this field only.`,
-          },
-          whyThisWorks: {
-            type: Type.STRING,
-            description:
-              "One brief sentence in English explaining why this phrasing encourages a reply.",
-          },
-        },
-        required: ["subject", "message", "englishTranslation", "whyThisWorks"],
-      };
+        const langKey = requestedLanguage.toLowerCase();
 
-      const buildFollowUpPrompt = (retryReason?: string) => `MANDATORY OUTPUT LANGUAGE: ${langSpec.name} (${langSpec.nativeName}).
-${langSpec.instructions}
-${
+        const langSpec = LANGUAGE_SPECS[langKey] || {
+          name: requestedLanguage,
+          nativeName: requestedLanguage,
+          instructions: \`Write 100% of the prose in \${requestedLanguage} while keeping the customer name, business name, and exact price verbatim.\`,
+        };
+
+        const isEnglish = langKey === "english";
+
+        const businessName =
+          String(business?.businessName || "Our Team").trim() || "Our Team";
+
+        const ownerName =
+          String(business?.ownerName || "Manager").trim() || "Manager";
+
+        const customerName =
+          String(lead?.name || "Valued Customer").trim() || "Valued Customer";
+
+        const currencySymbol = String(business?.currencySymbol || "$");
+
+        const priceLabel = \`\${currencySymbol}\${lead?.estimatedValue ?? 0}\`;
+
+        const followUpSchema = {
+          type: Type.OBJECT,
+          properties: {
+            subject: {
+              type: Type.STRING,
+              description: \`Email subject line or short message preview header written ENTIRELY in \${langSpec.name} (\${langSpec.nativeName}). If mentioning the customer or business name, keep "\${customerName}" and "\${businessName}" verbatim as stored.\`,
+            },
+            message: {
+              type: Type.STRING,
+              description: \`Complete ready-to-copy customer message written in \${langSpec.name} (\${langSpec.nativeName}). MUST include the exact customer name "\${customerName}" and business name "\${businessName}" verbatim. Never include any English verification translation inside this field.\`,
+            },
+            englishTranslation: {
+              type: Type.STRING,
+              description: isEnglish
+                ? "Must be an empty string because the target language is English."
+                : \`Accurate English verification translation of the \${langSpec.name} message for the business owner. MUST also preserve "\${customerName}" and "\${businessName}" verbatim.\`,
+            },
+            whyThisWorks: {
+              type: Type.STRING,
+              description:
+                "One brief sentence in English explaining why this phrasing encourages a reply.",
+            },
+          },
+          required: [
+            "subject",
+            "message",
+            "englishTranslation",
+            "whyThisWorks",
+          ],
+        };
+
+        const buildFollowUpPrompt = (retryReason?: string) => \`MANDATORY OUTPUT LANGUAGE: \${langSpec.name} (\${langSpec.nativeName}).
+\${langSpec.instructions}
+\${
   retryReason
-    ? `\nCRITICAL CORRECTION REQUIRED: Your previous output failed verification (${retryReason}). Fix this immediately: write all prose 100% in ${langSpec.name} (${langSpec.nativeName}) AND include the exact verbatim strings "${customerName}" and "${businessName}" with their exact original spelling, characters, and accents.\n`
+    ? \`\\nCRITICAL CORRECTION REQUIRED: Your previous output failed verification (\${retryReason}). Fix this immediately: write all prose 100% in \${langSpec.name} (\${langSpec.nativeName}) AND include the exact verbatim strings "\${customerName}" and "\${businessName}" with their exact original spelling, characters, and accents.\\n\`
     : ""
 }
 Exact Factual Strings (NEVER translate, transliterate, anglicize, autocorrect, or alter these):
-- Exact Customer Name (copy character-for-character): "${customerName}"
-- Exact Business Name (copy character-for-character): "${businessName}"
-- Exact Sender / Owner Name: "${ownerName}"
-- Exact Quoted / Service Price: "${priceLabel}" (${business?.currencyCode || "USD"})
+- Exact Customer Name (copy character-for-character): "\${customerName}"
+- Exact Business Name (copy character-for-character): "\${businessName}"
+- Exact Sender / Owner Name: "\${ownerName}"
+- Exact Quoted / Service Price: "\${priceLabel}" (\${business?.currencyCode || "USD"})
 
-Business & Customer Context (translate service descriptions & notes naturally into ${langSpec.name}):
-- Industry: ${business?.industry || "Service Business"}
-- Country: ${business?.country || "United Kingdom"}
-- Requested Service: ${lead?.service || "Service Inquiry"}
-- Pipeline Stage: ${lead?.stage || "Quoted"}
-- Last Contacted: ${lead?.lastContactedAt || "Recently"}
-- Last Completed Service Date: ${lead?.lastServiceDate || "None recorded"}
-- Recurring Cycle Days: ${lead?.recurringIntervalDays || "Not recurring"}
-- Customer Notes: ${lead?.notes || "None"}
+Business & Customer Context (translate service descriptions & notes naturally into \${langSpec.name}):
+- Industry: \${business?.industry || "Service Business"}
+- Country: \${business?.country || "United Kingdom"}
+- Requested Service: \${lead?.service || "Service Inquiry"}
+- Pipeline Stage: \${lead?.stage || "Quoted"}
+- Last Contacted: \${lead?.lastContactedAt || "Recently"}
+- Last Completed Service Date: \${lead?.lastServiceDate || "None recorded"}
+- Recurring Cycle Days: \${lead?.recurringIntervalDays || "Not recurring"}
+- Customer Notes: \${lead?.notes || "None"}
 
 Message Specifications:
-- Required Customer Message Language: ${langSpec.name} (${langSpec.nativeName})
-- Delivery Channel: ${channel || "WhatsApp / SMS"}
-- Follow-Up Goal / Tone: ${goal || "Warm Quote Follow-Up"}
-- Special Instructions from Owner: ${customNote || "Keep it warm, natural, low-pressure, and easy to reply to."}
+- Required Customer Message Language: \${langSpec.name} (\${langSpec.nativeName})
+- Delivery Channel: \${channel || "WhatsApp / SMS"}
+- Follow-Up Goal / Tone: \${goal || "Warm Quote Follow-Up"}
+- Special Instructions from Owner: \${customNote || "Keep it warm, natural, low-pressure, and easy to reply to."}
 
 Strict Rules:
-1. Write all sentences in "subject" and "message" 100% in ${langSpec.name} (${langSpec.nativeName}). Translate English service names and notes naturally into ${langSpec.name}.
-2. EXACT NAME & FACT PRESERVATION (ALL LANGUAGES & SCRIPTS): Include the customer's exact stored name "${customerName}" and the business name "${businessName}" verbatim in "message" (and in "englishTranslation" when non-English). NEVER translate, transliterate into another script (such as Devanagari, Arabic, or Katakana), anglicize (never turn "Amélie Laurent" into "Emily Laurent"), strip accents, shorten, or autocorrect customer or business names. Keep currency symbol "${currencySymbol}" and price "${priceLabel}" exact.
-3. Keep WhatsApp / SMS concise (under 95 words) and conversational. For Email, write 2–3 clear paragraphs. For Call Script, write natural spoken talking points in ${langSpec.name}.
-4. Keep "englishTranslation" completely separate from "message": ${
-        isEnglish
-          ? 'set "englishTranslation" to "".'
-          : `provide a faithful English translation of "message" inside "englishTranslation" ONLY—never inside "message", preserving "${customerName}" and "${businessName}" verbatim.`
-      }`;
+1. Write all sentences in "subject" and "message" 100% in \${langSpec.name} (\${langSpec.nativeName}). Translate English service names and notes naturally into \${langSpec.name}.
+2. EXACT NAME & FACT PRESERVATION: Include the customer's exact stored name "\${customerName}" and the business name "\${businessName}" verbatim in "message" and in "englishTranslation" when non-English. Keep currency symbol "\${currencySymbol}" and price "\${priceLabel}" exact.
+3. Keep WhatsApp / SMS concise (under 95 words) and conversational. For Email, write 2–3 clear paragraphs. For Call Script, write natural spoken talking points in \${langSpec.name}.
+4. Keep "englishTranslation" completely separate from "message": \${
+          isEnglish
+            ? 'set "englishTranslation" to "".'
+            : \`provide a faithful English translation of "message" inside "englishTranslation" ONLY.\`
+        }\`;
 
-      const generateAttempt = async (retryReason?: string) => {
+        const generateAttempt = async (retryReason?: string) => {
+          const response = await callWithRetry((abortSignal) =>
+            ai.models.generateContent({
+              model: MODEL_NAME,
+              contents: buildFollowUpPrompt(retryReason),
+              config: {
+                abortSignal,
+                systemInstruction: \`You are a native-level multilingual customer communication writer for small service businesses. You ALWAYS write all message prose 100% in \${langSpec.name} (\${langSpec.nativeName}), while strictly preserving customer names ("\${customerName}"), business names ("\${businessName}"), and currency/prices ("\${priceLabel}") verbatim character-for-character.\`,
+                responseMimeType: "application/json",
+                responseSchema: followUpSchema,
+              },
+            })
+          );
+
+          const rawParsed = parseJsonResponse<{
+            subject: string;
+            message: string;
+            englishTranslation: string;
+            whyThisWorks: string;
+          }>(response.text);
+
+          return {
+            ...rawParsed,
+            subject: restoreCurlyApostropheInExactName(
+              restoreCurlyApostropheInExactName(
+                rawParsed.subject || "",
+                customerName
+              ),
+              businessName
+            ),
+            message: restoreCurlyApostropheInExactName(
+              restoreCurlyApostropheInExactName(
+                rawParsed.message || "",
+                customerName
+              ),
+              businessName
+            ),
+            englishTranslation: restoreCurlyApostropheInExactName(
+              restoreCurlyApostropheInExactName(
+                rawParsed.englishTranslation || "",
+                customerName
+              ),
+              businessName
+            ),
+          };
+        };
+
+        const verificationFacts = {
+          customerName,
+          businessName,
+          ownerName,
+          currencySymbol,
+        };
+
+        let parsed = await generateAttempt();
+
+        let check = verifyFollowUpLanguage(
+          parsed,
+          langKey,
+          verificationFacts
+        );
+
+        if (!check.valid) {
+          console.warn(
+            \`[RevenuePilot AI] Verification failed for \${langSpec.name}: \${check.reason}. Running corrective pass...\`
+          );
+
+          parsed = await generateAttempt(check.reason);
+
+          check = verifyFollowUpLanguage(
+            parsed,
+            langKey,
+            verificationFacts
+          );
+
+          if (!check.valid) {
+            throw new Error(
+              \`LANGUAGE_VERIFICATION_FAILED: Generated draft did not pass \${langSpec.name} verification (\${check.reason}).\`
+            );
+          }
+        }
+
+        if (isEnglish) {
+          parsed.englishTranslation = "";
+        }
+
+        res.json(parsed);
+      } catch (err) {
+        const formatted = formatApiError(err);
+        res.status(formatted.status).json({ error: formatted.message });
+      }
+    }
+  );
+
+  // 3. AI Deep Scan for Revenue Recovery Opportunities
+  app.post(
+    "/api/ai/opportunities",
+    async (req: Request, res: Response) => {
+      try {
+        const { business, opportunities } = req.body ?? {};
+        const ai = getAIClient();
+
+        const prompt = \`Review these detected customer follow-up and recurring service gap opportunities for "\${business?.businessName}" (\${business?.industry}, currency \${business?.currencySymbol || "$"}):
+
+\${JSON.stringify(opportunities ?? [], null, 2)}
+
+For each opportunity (matched by leadId), craft a sharp, customer-specific recovery angle (1-2 sentences) explaining the exact hook to win the booking right now, plus a concise executive summary of how best to sequence outreach today. Respond in \${business?.language || "English"}.\`;
+
         const response = await callWithRetry((abortSignal) =>
           ai.models.generateContent({
             model: MODEL_NAME,
-            contents: buildFollowUpPrompt(retryReason),
+            contents: prompt,
             config: {
               abortSignal,
-              systemInstruction: `You are a native-level multilingual customer communication writer for small service businesses. You ALWAYS write all message prose 100% in ${langSpec.name} (${langSpec.nativeName}), while strictly preserving customer names ("${customerName}"), business names ("${businessName}"), and currency/prices ("${priceLabel}") verbatim character-for-character (including accents) without ever translating, transliterating, or anglicizing proper names.`,
+              systemInstruction:
+                "You are RevenuePilot AI. Analyze service business customer gaps and provide specific, ethical, high-conversion recovery hooks.",
               responseMimeType: "application/json",
-              responseSchema: followUpSchema,
+              responseSchema: {
+                type: Type.OBJECT,
+                properties: {
+                  strategySummary: {
+                    type: Type.STRING,
+                    description:
+                      "2-sentence overview of which opportunities to contact first and why.",
+                  },
+                  recommendations: {
+                    type: Type.ARRAY,
+                    items: {
+                      type: Type.OBJECT,
+                      properties: {
+                        leadId: { type: Type.STRING },
+                        recoveryHook: {
+                          type: Type.STRING,
+                          description:
+                            "Specific angle or offer framing tailored to this customer's history.",
+                        },
+                        bestTiming: {
+                          type: Type.STRING,
+                          description:
+                            "Short timing recommendation, e.g. 'Reply within 2 hours' or 'Mid-morning text'",
+                        },
+                      },
+                      required: ["leadId", "recoveryHook", "bestTiming"],
+                    },
+                  },
+                },
+                required: ["strategySummary", "recommendations"],
+              },
             },
           })
         );
 
-        const rawParsed = parseJsonResponse<{
-          subject: string;
-          message: string;
-          englishTranslation: string;
-          whyThisWorks: string;
-        }>(response.text);
-
-        return {
-          ...rawParsed,
-          subject: restoreCurlyApostropheInExactName(
-            restoreCurlyApostropheInExactName(rawParsed.subject || "", customerName),
-            businessName
-          ),
-          message: restoreCurlyApostropheInExactName(
-            restoreCurlyApostropheInExactName(rawParsed.message || "", customerName),
-            businessName
-          ),
-          englishTranslation: restoreCurlyApostropheInExactName(
-            restoreCurlyApostropheInExactName(
-              rawParsed.englishTranslation || "",
-              customerName
-            ),
-            businessName
-          ),
-        };
-      };
-
-      const verificationFacts = {
-        customerName,
-        businessName,
-        ownerName,
-        currencySymbol,
-      };
-
-      let parsed = await generateAttempt();
-      let check = verifyFollowUpLanguage(parsed, langKey, verificationFacts);
-
-      if (!check.valid) {
-        console.warn(
-          `[RevenuePilot AI] Verification failed for ${langSpec.name}: ${check.reason}. Running corrective pass...`
-        );
-        parsed = await generateAttempt(check.reason);
-        check = verifyFollowUpLanguage(parsed, langKey, verificationFacts);
-        if (!check.valid) {
-          throw new Error(
-            `LANGUAGE_VERIFICATION_FAILED: Generated draft did not pass ${langSpec.name} verification (${check.reason}).`
-          );
-        }
+        const parsed = parseJsonResponse(response.text);
+        res.json(parsed);
+      } catch (err) {
+        const formatted = formatApiError(err);
+        res.status(formatted.status).json({ error: formatted.message });
       }
-
-      if (isEnglish) {
-        parsed.englishTranslation = "";
-      }
-
-      res.json(parsed);
-    } catch (err) {
-      const formatted = formatApiError(err);
-      res.status(formatted.status).json({ error: formatted.message });
     }
-  });
-
-  // 3. AI Deep Scan for Revenue Recovery Opportunities
-  app.post("/api/ai/opportunities", async (req: Request, res: Response) => {
-    try {
-      const { business, opportunities } = req.body ?? {};
-      const ai = getAIClient();
-
-      const prompt = `Review these detected customer follow-up and recurring service gap opportunities for "${business?.businessName}" (${business?.industry}, currency ${business?.currencySymbol || "$"}):
-
-${JSON.stringify(opportunities ?? [], null, 2)}
-
-For each opportunity (matched by leadId), craft a sharp, customer-specific recovery angle (1-2 sentences) explaining the exact hook to win the booking right now, plus a concise executive summary of how best to sequence outreach today. Respond in ${business?.language || "English"}.`;
-
-      const response = await callWithRetry((abortSignal) =>
-        ai.models.generateContent({
-          model: MODEL_NAME,
-          contents: prompt,
-          config: {
-            abortSignal,
-            systemInstruction:
-              "You are RevenuePilot AI. Analyze service business customer gaps and provide specific, ethical, high-conversion recovery hooks.",
-            responseMimeType: "application/json",
-            responseSchema: {
-              type: Type.OBJECT,
-              properties: {
-                strategySummary: {
-                  type: Type.STRING,
-                  description: "2-sentence overview of which opportunities to contact first and why.",
-                },
-                recommendations: {
-                  type: Type.ARRAY,
-                  items: {
-                    type: Type.OBJECT,
-                    properties: {
-                      leadId: { type: Type.STRING },
-                      recoveryHook: {
-                        type: Type.STRING,
-                        description: "Specific angle or offer framing tailored to this customer's history.",
-                      },
-                      bestTiming: {
-                        type: Type.STRING,
-                        description: "Short timing recommendation, e.g. 'Reply within 2 hours' or 'Mid-morning text'",
-                      },
-                    },
-                    required: ["leadId", "recoveryHook", "bestTiming"],
-                  },
-                },
-              },
-              required: ["strategySummary", "recommendations"],
-            },
-          },
-        })
-      );
-
-      const parsed = parseJsonResponse(response.text);
-      res.json(parsed);
-    } catch (err) {
-      const formatted = formatApiError(err);
-      res.status(formatted.status).json({ error: formatted.message });
-    }
-  });
+  );
 
   // 4. AI Business Advisor (Playbooks & Custom Operational Q&A)
-  app.post("/api/ai/advisor", async (req: Request, res: Response) => {
-    try {
-      const { business, metrics, stageCounts, question } = req.body ?? {};
-      const ai = getAIClient();
+  app.post(
+    "/api/ai/advisor",
+    async (req: Request, res: Response) => {
+      try {
+        const { business, metrics, stageCounts, question } = req.body ?? {};
+        const ai = getAIClient();
 
-      const prompt = `Business Profile:
-- Name: ${business?.businessName}
-- Industry: ${business?.industry}
-- Country: ${business?.country}
-- Currency: ${business?.currencyCode} (${business?.currencySymbol})
-- Language: ${business?.language || "English"}
+        const prompt = \`Business Profile:
+- Name: \${business?.businessName}
+- Industry: \${business?.industry}
+- Country: \${business?.country}
+- Currency: \${business?.currencyCode} (\${business?.currencySymbol})
+- Language: \${business?.language || "English"}
 
 Live Funnel Metrics:
-- Total Leads: ${metrics?.totalLeads ?? 0}
-- Stage Breakdown: ${JSON.stringify(stageCounts ?? {})}
-- Pending Follow-Ups: ${metrics?.pendingFollowUps ?? 0}
-- Open & Recoverable Pipeline: ${business?.currencySymbol || "$"}${metrics?.potentialRevenue ?? 0}
-- Won Revenue: ${business?.currencySymbol || "$"}${metrics?.wonRevenue ?? 0}
-- Win Rate: ${metrics?.conversionRate ?? 0}%
-- Recurring Service Gaps Count: ${metrics?.recurringGapsCount ?? 0}
+- Total Leads: \${metrics?.totalLeads ?? 0}
+- Stage Breakdown: \${JSON.stringify(stageCounts ?? {})}
+- Pending Follow-Ups: \${metrics?.pendingFollowUps ?? 0}
+- Open & Recoverable Pipeline: \${business?.currencySymbol || "$"}\${metrics?.potentialRevenue ?? 0}
+- Won Revenue: \${business?.currencySymbol || "$"}\${metrics?.wonRevenue ?? 0}
+- Win Rate: \${metrics?.conversionRate ?? 0}%
+- Recurring Service Gaps Count: \${metrics?.recurringGapsCount ?? 0}
 
-${
+\${
   question
-    ? `Specific Owner Question: "${question}"\nAnswer this question directly while grounding your recommendations in their exact business numbers and industry (${business?.industry}).`
-    : `Provide 4 high-impact conversion and daily operations improvements tailored specifically to ${business?.industry} businesses with this exact funnel profile.`
+    ? \`Specific Owner Question: "\${question}"\\nAnswer this question directly while grounding your recommendations in their exact business numbers and industry (\${business?.industry}).\`
+    : \`Provide 4 high-impact conversion and daily operations improvements tailored specifically to \${business?.industry} businesses with this exact funnel profile.\`
 }
 
-Write your response in ${business?.language || "English"}.`;
+Write your response in \${business?.language || "English"}.\`;
 
-      const response = await callWithRetry((abortSignal) =>
-        ai.models.generateContent({
-          model: MODEL_NAME,
-          contents: prompt,
-          config: {
-            abortSignal,
-            systemInstruction:
-              "You are RevenuePilot AI Business Advisor, an experienced small service business growth and operations consultant. Give concrete, practical, measurable advice—never vague platitudes.",
-            responseMimeType: "application/json",
-            responseSchema: {
-              type: Type.OBJECT,
-              properties: {
-                advisorSummary: {
-                  type: Type.STRING,
-                  description: "Direct, thoughtful response or diagnosis (2-3 sentences) addressing their business or question.",
-                },
-                recommendations: {
-                  type: Type.ARRAY,
-                  items: {
-                    type: Type.OBJECT,
-                    properties: {
-                      category: {
-                        type: Type.STRING,
-                        description: "Area such as Quote Conversion, Speed-to-Lead, Recurring Retention, or Daily Operations",
+        const response = await callWithRetry((abortSignal) =>
+          ai.models.generateContent({
+            model: MODEL_NAME,
+            contents: prompt,
+            config: {
+              abortSignal,
+              systemInstruction:
+                "You are RevenuePilot AI Business Advisor, an experienced small service business growth and operations consultant. Give concrete, practical, measurable advice—never vague platitudes.",
+              responseMimeType: "application/json",
+              responseSchema: {
+                type: Type.OBJECT,
+                properties: {
+                  advisorSummary: {
+                    type: Type.STRING,
+                    description:
+                      "Direct, thoughtful response or diagnosis (2-3 sentences) addressing their business or question.",
+                  },
+                  recommendations: {
+                    type: Type.ARRAY,
+                    items: {
+                      type: Type.OBJECT,
+                      properties: {
+                        category: {
+                          type: Type.STRING,
+                          description:
+                            "Area such as Quote Conversion, Speed-to-Lead, Recurring Retention, or Daily Operations",
+                        },
+                        title: { type: Type.STRING },
+                        mechanism: {
+                          type: Type.STRING,
+                          description:
+                            "Exact step-by-step operational change the owner or team can apply today.",
+                        },
+                        expectedImpact: {
+                          type: Type.STRING,
+                          description:
+                            "Concrete expected benefit with realistic numbers or time saved.",
+                        },
                       },
-                      title: { type: Type.STRING },
-                      mechanism: {
-                        type: Type.STRING,
-                        description: "Exact step-by-step operational change the owner or team can apply today.",
-                      },
-                      expectedImpact: {
-                        type: Type.STRING,
-                        description: "Concrete expected benefit with realistic numbers or time saved.",
-                      },
+                      required: [
+                        "category",
+                        "title",
+                        "mechanism",
+                        "expectedImpact",
+                      ],
                     },
-                    required: ["category", "title", "mechanism", "expectedImpact"],
                   },
                 },
+                required: ["advisorSummary", "recommendations"],
               },
-              required: ["advisorSummary", "recommendations"],
             },
-          },
-        })
-      );
+          })
+        );
 
-      const parsed = parseJsonResponse(response.text);
-      res.json(parsed);
-    } catch (err) {
-      const formatted = formatApiError(err);
-      res.status(formatted.status).json({ error: formatted.message });
+        const parsed = parseJsonResponse(response.text);
+        res.json(parsed);
+      } catch (err) {
+        const formatted = formatApiError(err);
+        res.status(formatted.status).json({ error: formatted.message });
+      }
     }
-  });
+  );
 
   // Catch-all for unknown /api routes so they always return JSON instead of HTML
   app.use("/api", (_req: Request, res: Response) => {
@@ -1093,15 +1333,19 @@ Write your response in ${business?.language || "English"}.`;
 
   if (process.env.NODE_ENV !== "production") {
     const { createServer: createViteServer } = await import("vite");
+
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: "spa",
     });
+
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(__dirname, "dist");
     const indexHtmlPath = path.join(distPath, "index.html");
+
     app.use(express.static(distPath, { index: false }));
+
     app.get(
       [
         "/about",
@@ -1132,6 +1376,7 @@ Write your response in ${business?.language || "English"}.`;
         res.status(200).sendFile(indexHtmlPath);
       }
     );
+
     app.get("*", (_req: Request, res: Response) => {
       res.setHeader("Cache-Control", "no-cache");
       res.status(200).sendFile(indexHtmlPath);
@@ -1141,10 +1386,14 @@ Write your response in ${business?.language || "English"}.`;
   const rawPort = Number(process.env.PORT);
   const nginxPort = Number(process.env.NGINX_PORT);
   const defaultAppPort = Number(process.env.DEFAULT_APP_PORT) || 3000;
-  const PORT = rawPort && rawPort !== nginxPort ? rawPort : defaultAppPort;
+
+  const PORT =
+    rawPort && rawPort !== nginxPort ? rawPort : defaultAppPort;
 
   app.listen(PORT, "0.0.0.0", () => {
-    console.log(`RevenuePilot AI server listening on http://0.0.0.0:${PORT}`);
+    console.log(
+      \`RevenuePilot AI server listening on http://0.0.0.0:\${PORT}\`
+    );
   });
 }
 

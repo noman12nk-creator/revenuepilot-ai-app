@@ -8,7 +8,10 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { SUPPORTED_LANGUAGES } from '../data/samplePresets';
-import { generateFollowUpMessage } from '../services/aiService';
+import {
+  generateFollowUpMessage,
+  scheduleAutomationTask,
+} from '../services/aiService';
 import { BusinessSettings, Lead, LeadStage, SavedDraft } from '../types';
 import { formatCurrency, formatRelativeDays } from '../utils/analytics';
 
@@ -55,6 +58,9 @@ export const FollowUpView: React.FC<FollowUpViewProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<boolean>(false);
   const [savedNotice, setSavedNotice] = useState<boolean>(false);
+  const [scheduledAt, setScheduledAt] = useState('');
+const [scheduling, setScheduling] = useState(false);
+const [scheduleNotice, setScheduleNotice] = useState('');
 
   // Quick recipient fields when workspace has 0 saved leads
   const [quickName, setQuickName] = useState<string>('');
@@ -196,6 +202,67 @@ export const FollowUpView: React.FC<FollowUpViewProps> = ({
   };
 
   const handleSaveAndMarkContacted = () => {
+    const handleScheduleFollowUp = async () => {
+  if (!selectedLead || selectedLead.id === 'quick-draft') {
+    setError('Please select a saved customer lead.');
+    return;
+  }
+
+  if (!messageBody.trim()) {
+    setError('Generate or write a message first.');
+    return;
+  }
+
+  if (channel === 'Call Script') {
+    setError('Call Scripts cannot be scheduled for automatic delivery.');
+    return;
+  }
+
+  const recipient =
+    channel === 'Email' ? selectedLead.email : selectedLead.phone;
+
+  if (!recipient?.trim()) {
+    setError(
+      channel === 'Email'
+        ? 'This customer has no email address saved.'
+        : 'This customer has no phone number saved.'
+    );
+    return;
+  }
+
+  if (!scheduledAt) {
+    setError('Please select a date and time.');
+    return;
+  }
+
+  setScheduling(true);
+  setError(null);
+  setScheduleNotice('');
+
+  try {
+    const result = await scheduleAutomationTask({
+      leadId: selectedLead.id,
+      channel: channel === 'Email' ? 'email' : 'whatsapp',
+      type: 'follow_up',
+      scheduledAt: new Date(scheduledAt).toISOString(),
+      message: messageBody.trim(),
+      subject: channel === 'Email' ? subject.trim() : undefined,
+    });
+
+    setScheduleNotice(
+      `Task queued successfully. Task ID: ${result.taskId}`
+    );
+    setScheduledAt('');
+  } catch (err) {
+    setError(
+      err instanceof Error
+        ? err.message
+        : 'Could not schedule this follow-up.'
+    );
+  } finally {
+    setScheduling(false);
+  }
+};
     if (!selectedLead || !messageBody.trim()) return;
     onSaveDraftAndLogContact(selectedLead.id, {
       subject: subject.trim(),
@@ -513,7 +580,57 @@ export const FollowUpView: React.FC<FollowUpViewProps> = ({
               className="w-full p-3.5 rounded-lg border border-slate-300 text-sm text-slate-900 leading-relaxed focus:outline-none focus:ring-2 focus:ring-emerald-600"
             />
           </div>
+{selectedLead && channel !== 'Call Script' && (
+  <div className="p-4 rounded-xl border border-emerald-200 bg-emerald-50 space-y-3">
+    <div>
+      <h3 className="text-sm font-semibold text-slate-900">
+        Schedule Automatic Follow-Up
+      </h3>
+      <p className="text-xs text-slate-600 mt-1">
+        Save this message as a scheduled task for the selected customer.
+      </p>
+    </div>
 
+    <div>
+      <label
+        htmlFor="followup-schedule-time"
+        className="block text-xs font-medium text-slate-700 mb-1.5"
+      >
+        Schedule Date & Time
+      </label>
+      <input
+        id="followup-schedule-time"
+        type="datetime-local"
+        value={scheduledAt}
+        onChange={(e) => setScheduledAt(e.target.value)}
+        min={new Date(
+          Date.now() - new Date().getTimezoneOffset() * 60000
+        ).toISOString().slice(0, 16)}
+        className="w-full h-10 px-3 rounded-lg border border-slate-300 bg-white text-sm"
+      />
+    </div>
+
+    <button
+      type="button"
+      onClick={handleScheduleFollowUp}
+      disabled={scheduling || !messageBody.trim()}
+      className="w-full min-h-[42px] px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-medium rounded-lg disabled:opacity-50"
+    >
+      {scheduling ? 'Saving Scheduled Task...' : 'Schedule Follow-Up'}
+    </button>
+
+    {scheduleNotice && (
+      <p className="text-xs text-emerald-800 break-words">
+        {scheduleNotice}
+      </p>
+    )}
+
+    <p className="text-xs text-slate-600">
+      Queue scheduling only. Automatic delivery will remain disabled until
+      provider integration and customer consent verification are complete.
+    </p>
+  </div>
+)}
           {englishTranslation && language !== 'English' && (
             <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200 space-y-1">
               <p className="text-xs font-semibold text-slate-700">

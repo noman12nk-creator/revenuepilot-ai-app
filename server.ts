@@ -43,6 +43,15 @@ const MODEL_NAME = "gemini-3.1-flash-lite";
 const AI_REQUEST_TIMEOUT_MS = 20000;
 const FIREBASE_PROJECT_ID = firebaseConfig.projectId;
 
+// Escape special characters before inserting text into a regular expression.
+function escapeRegExp(value: string): string {
+  return [...value]
+    .map((char) =>
+      "\\^$.*+?()[]{}|".includes(char) ? "\\" + char : char
+    )
+    .join("");
+}
+
 const FIREBASE_JWKS = createRemoteJWKSet(
   new URL(
     "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com"
@@ -337,20 +346,21 @@ function validateDailyBriefing(
 
 async function startServer() {
   const app = express();
+
   app.post("/api/cron/process", async (req: Request, res: Response) => {
-  const expectedSecret = process.env.AUTOPILOT_CRON_SECRET;
-  const receivedSecret = req.headers["x-cron-secret"];
+    const expectedSecret = process.env.AUTOPILOT_CRON_SECRET;
+    const receivedSecret = req.headers["x-cron-secret"];
 
-  if (!expectedSecret || receivedSecret !== expectedSecret) {
-    res.status(401).json({ success: false, error: "Unauthorized" });
-    return;
-  }
+    if (!expectedSecret || receivedSecret !== expectedSecret) {
+      res.status(401).json({ success: false, error: "Unauthorized" });
+      return;
+    }
 
-  res.json({
-    success: true,
-    message: "Secure cron endpoint connected. No tasks processed yet.",
+    res.json({
+      success: true,
+      message: "Secure cron endpoint connected. No tasks processed yet.",
+    });
   });
-});
 
   app.use(express.json({ limit: "1mb" }));
 
@@ -358,8 +368,9 @@ async function startServer() {
     res.json({ status: "ok" });
   });
 
-  // Public read-only Paddle client checkout config
-  // Never exposes secret pdl_ API keys or GEMINI_API_KEY
+  // Public read-only Paddle client checkout config.
+  // Never exposes secret pdl_ API keys or GEMINI_API_KEY.
+  // Preserved unchanged.
   app.get("/api/billing/config", (_req: Request, res: Response) => {
     const rawToken = (
       process.env.VITE_PADDLE_CLIENT_TOKEN ||
@@ -437,194 +448,193 @@ async function startServer() {
     });
   });
 
-  // Require a valid, verified Firebase ID token for all server-side AI endpoints
+  // Require a valid, verified Firebase ID token for all server-side AI endpoints.
   app.use("/api/ai", requireFirebaseAuth);
 
-  // Create an automation task (does not send messages)
+  // Create an automation task (does not send messages).
+  app.post(
+    "/api/ai/automation-tasks",
+    async (req: Request, res: Response) => {
+      let taskRef: FirebaseFirestore.DocumentReference | null = null;
 
-app.post(
-  "/api/ai/automation-tasks",
-  async (req: Request, res: Response) => {
-    let taskRef: FirebaseFirestore.DocumentReference | null = null;
+      try {
+        const userId = (req as Request & { userId: string }).userId;
 
-    try {
-      const userId = (req as Request & { userId: string }).userId;
-
-      const {
-        leadId,
-        channel,
-        type,
-        scheduledAt,
-        message,
-        subject,
-      } = req.body ?? {};
-
-      if (
-        typeof leadId !== "string" ||
-        !leadId.trim() ||
-        !["email", "whatsapp"].includes(channel) ||
-        !["instant_reply", "follow_up"].includes(type) ||
-        typeof scheduledAt !== "string" ||
-        !Number.isFinite(Date.parse(scheduledAt)) ||
-        Date.parse(scheduledAt) <= Date.now() ||
-        typeof message !== "string" ||
-        !message.trim() ||
-        message.length > 10000 ||
-        (subject !== undefined &&
-          (typeof subject !== "string" || subject.length > 300))
-      ) {
-        res.status(400).json({
-          success: false,
-          error: "Invalid task details or message content.",
-        });
-        return;
-      }
-
-      const supabaseUrl = process.env.SUPABASE_URL;
-      const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-      if (!supabaseUrl || !supabaseKey) {
-        res.status(503).json({
-          success: false,
-          error: "Supabase server configuration is missing.",
-        });
-        return;
-      }
-
-      const workspaceRef = adminDb
-        .collection("workspaces")
-        .doc(userId);
-
-      const leadRef = workspaceRef
-        .collection("leads")
-        .doc(leadId.trim());
-
-      const leadSnapshot = await leadRef.get();
-
-      if (!leadSnapshot.exists) {
-        res.status(404).json({
-          success: false,
-          error: "Lead not found in your workspace.",
-        });
-        return;
-      }
-
-      const lead = leadSnapshot.data() ?? {};
-
-      const recipient =
-        channel === "email"
-          ? lead.email
-          : lead.phone;
-
-      if (
-        typeof recipient !== "string" ||
-        !recipient.trim()
-      ) {
-        res.status(400).json({
-          success: false,
-          error:
-            channel === "email"
-              ? "This lead has no email address."
-              : "This lead has no phone number.",
-        });
-        return;
-      }
-
-      const scheduledDate = new Date(scheduledAt).toISOString();
-      const now = new Date().toISOString();
-
-      taskRef = await workspaceRef
-        .collection("automationTasks")
-        .add({
-          leadId: leadId.trim(),
+        const {
+          leadId,
           channel,
           type,
-          status: "scheduled",
-          scheduledAt: scheduledDate,
-          message: message.trim(),
-          subject: typeof subject === "string" ? subject.trim() : "",
-          recipient: recipient.trim(),
-          consentStatus: "pending_verification",
-          attempts: 0,
-          createdAt: now,
-          updatedAt: now,
-        });
+          scheduledAt,
+          message,
+          subject,
+        } = req.body ?? {};
 
-      const supabaseResponse = await fetch(
-        `${supabaseUrl.replace(/\/$/, "")}/rest/v1/autopilot_tasks`,
-        {
-          method: "POST",
-          headers: {
-            apikey: supabaseKey,
-            Authorization: `Bearer ${supabaseKey}`,
-            "Content-Type": "application/json",
-            Prefer: "return=minimal",
-          },
-          body: JSON.stringify({
-            workspace_id: userId,
-            task_type: type,
-            payload: {
-              userId,
-              leadId: leadId.trim(),
-              channel,
-              type,
-              recipient: recipient.trim(),
-              message: message.trim(),
-              subject: typeof subject === "string" ? subject.trim() : "",
-              firestoreTaskId: taskRef.id,
-              consent_status: "pending_verification",
-            },
-            status: "scheduled",
-            scheduled_at: scheduledDate,
-            idempotency_key: `${userId}:${taskRef.id}`,
-          }),
+        if (
+          typeof leadId !== "string" ||
+          !leadId.trim() ||
+          !["email", "whatsapp"].includes(channel) ||
+          !["instant_reply", "follow_up"].includes(type) ||
+          typeof scheduledAt !== "string" ||
+          !Number.isFinite(Date.parse(scheduledAt)) ||
+          Date.parse(scheduledAt) <= Date.now() ||
+          typeof message !== "string" ||
+          !message.trim() ||
+          message.length > 10000 ||
+          (subject !== undefined &&
+            (typeof subject !== "string" || subject.length > 300))
+        ) {
+          res.status(400).json({
+            success: false,
+            error: "Invalid task details or message content.",
+          });
+          return;
         }
-      );
 
-      if (!supabaseResponse.ok) {
-        const details = await supabaseResponse.text();
-        console.error("Supabase task insert failed:", details);
+        const supabaseUrl = process.env.SUPABASE_URL;
+        const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-        await taskRef.update({
-          status: "failed",
-          updatedAt: new Date().toISOString(),
-        });
+        if (!supabaseUrl || !supabaseKey) {
+          res.status(503).json({
+            success: false,
+            error: "Supabase server configuration is missing.",
+          });
+          return;
+        }
 
-        res.status(502).json({
-          success: false,
-          error: "Task could not be synced to the automation queue.",
-        });
-        return;
-      }
+        const workspaceRef = adminDb
+          .collection("workspaces")
+          .doc(userId);
 
-      res.status(201).json({
-        success: true,
-        message: "Task saved to Firestore and Supabase queue.",
-        taskId: taskRef.id,
-      });
-    } catch (error) {
-      console.error("Automation task creation failed:", error);
+        const leadRef = workspaceRef
+          .collection("leads")
+          .doc(leadId.trim());
 
-      if (taskRef) {
-        try {
+        const leadSnapshot = await leadRef.get();
+
+        if (!leadSnapshot.exists) {
+          res.status(404).json({
+            success: false,
+            error: "Lead not found in your workspace.",
+          });
+          return;
+        }
+
+        const lead = leadSnapshot.data() ?? {};
+
+        const recipient =
+          channel === "email"
+            ? lead.email
+            : lead.phone;
+
+        if (
+          typeof recipient !== "string" ||
+          !recipient.trim()
+        ) {
+          res.status(400).json({
+            success: false,
+            error:
+              channel === "email"
+                ? "This lead has no email address."
+                : "This lead has no phone number.",
+          });
+          return;
+        }
+
+        const scheduledDate = new Date(scheduledAt).toISOString();
+        const now = new Date().toISOString();
+
+        taskRef = await workspaceRef
+          .collection("automationTasks")
+          .add({
+            leadId: leadId.trim(),
+            channel,
+            type,
+            status: "scheduled",
+            scheduledAt: scheduledDate,
+            message: message.trim(),
+            subject: typeof subject === "string" ? subject.trim() : "",
+            recipient: recipient.trim(),
+            consentStatus: "pending_verification",
+            attempts: 0,
+            createdAt: now,
+            updatedAt: now,
+          });
+
+        const supabaseResponse = await fetch(
+          `${supabaseUrl.replace(/\/$/, "")}/rest/v1/autopilot_tasks`,
+          {
+            method: "POST",
+            headers: {
+              apikey: supabaseKey,
+              Authorization: `Bearer ${supabaseKey}`,
+              "Content-Type": "application/json",
+              Prefer: "return=minimal",
+            },
+            body: JSON.stringify({
+              workspace_id: userId,
+              task_type: type,
+              payload: {
+                userId,
+                leadId: leadId.trim(),
+                channel,
+                type,
+                recipient: recipient.trim(),
+                message: message.trim(),
+                subject: typeof subject === "string" ? subject.trim() : "",
+                firestoreTaskId: taskRef.id,
+                consent_status: "pending_verification",
+              },
+              status: "scheduled",
+              scheduled_at: scheduledDate,
+              idempotency_key: `${userId}:${taskRef.id}`,
+            }),
+          }
+        );
+
+        if (!supabaseResponse.ok) {
+          const details = await supabaseResponse.text();
+          console.error("Supabase task insert failed:", details);
+
           await taskRef.update({
             status: "failed",
             updatedAt: new Date().toISOString(),
           });
-        } catch (rollbackError) {
-          console.error("Task rollback failed:", rollbackError);
-        }
-      }
 
-      res.status(500).json({
-        success: false,
-        error: "Could not create automation task.",
-      });
+          res.status(502).json({
+            success: false,
+            error: "Task could not be synced to the automation queue.",
+          });
+          return;
+        }
+
+        res.status(201).json({
+          success: true,
+          message: "Task saved to Firestore and Supabase queue.",
+          taskId: taskRef.id,
+        });
+      } catch (error) {
+        console.error("Automation task creation failed:", error);
+
+        if (taskRef) {
+          try {
+            await taskRef.update({
+              status: "failed",
+              updatedAt: new Date().toISOString(),
+            });
+          } catch (rollbackError) {
+            console.error("Task rollback failed:", rollbackError);
+          }
+        }
+
+        res.status(500).json({
+          success: false,
+          error: "Could not create automation task.",
+        });
+      }
     }
-  }
-);
-  
-  // Firebase Admin workspace connection check
+  );
+
+  // Firebase Admin workspace connection check.
   app.get(
     "/api/ai/firebase-admin-check",
     async (req: Request, res: Response) => {
@@ -654,7 +664,7 @@ app.post(
     }
   );
 
-  // 1. Daily Executive Business Briefing
+  // 1. Daily Executive Business Briefing.
   app.post(
     "/api/ai/daily-briefing",
     async (req: Request, res: Response) => {
@@ -847,7 +857,7 @@ ${
         stripped !== cleanToken &&
         /^\p{Script=Latin}+$/u.test(stripped)
       ) {
-        const escaped = stripped.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const escaped = escapeRegExp(stripped);
 
         const unaccentedRegex = new RegExp(
           `(?:^|[^\\p{Script=Latin}])${escaped}(?:$|[^\\p{Script=Latin}])`,
@@ -969,7 +979,7 @@ ${
       const trimmed = rawName?.trim();
 
       if (trimmed && trimmed.length > 1) {
-        const escaped = trimmed.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const escaped = escapeRegExp(trimmed);
         textToCheck = textToCheck.replace(
           new RegExp(escaped, "gi"),
           " "
@@ -1086,7 +1096,8 @@ ${
 
     return { valid: true };
   }
-  // 2. Personalized Multi-Language Customer Follow-Up Generator
+
+  // 2. Personalized Multi-Language Customer Follow-Up Generator.
   app.post(
     "/api/ai/followup",
     async (req: Request, res: Response) => {
@@ -1287,7 +1298,7 @@ Strict Rules:
     }
   );
 
-  // 3. AI Deep Scan for Revenue Recovery Opportunities
+  // 3. AI Deep Scan for Revenue Recovery Opportunities.
   app.post(
     "/api/ai/opportunities",
     async (req: Request, res: Response) => {
@@ -1354,7 +1365,7 @@ For each opportunity (matched by leadId), craft a sharp, customer-specific recov
     }
   );
 
-  // 4. AI Business Advisor (Playbooks & Custom Operational Q&A)
+  // 4. AI Business Advisor (Playbooks & Custom Operational Q&A).
   app.post(
     "/api/ai/advisor",
     async (req: Request, res: Response) => {
@@ -1449,7 +1460,7 @@ Write your response in ${business?.language || "English"}.`;
     }
   );
 
-  // Catch-all for unknown /api routes so they always return JSON instead of HTML
+  // Catch-all for unknown /api routes so they always return JSON instead of HTML.
   app.use("/api", (_req: Request, res: Response) => {
     res.status(404).json({ error: "API endpoint not found." });
   });

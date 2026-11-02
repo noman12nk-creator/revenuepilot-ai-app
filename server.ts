@@ -725,10 +725,10 @@ ${
       ) {
         const escaped = stripped.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-        const unaccentedRegex = new RegExp(
-          \`(?:^|[^\\\\p{Script=Latin}])\${escaped}(?:$|[^\\\\p{Script=Latin}])\`,
-          "iu"
-        );
+       const unaccentedRegex = new RegExp(
+  `(?:^|[^\\p{Script=Latin}])${escaped}(?:$|[^\\p{Script=Latin}])`,
+  "iu"
+);
 
         if (unaccentedRegex.test(text)) {
           return cleanToken;

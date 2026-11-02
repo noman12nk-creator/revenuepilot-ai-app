@@ -558,7 +558,7 @@ ${
   isEmptyWorkspace
     ? `IMPORTANT EMPTY WORKSPACE RULE: This workspace currently has 0 customer leads and ${business?.currencySymbol || "$"}0 in pipeline revenue. Do NOT invent or fabricate any customer names, quotes, or revenue figures. Write a welcoming, practical day-one briefing in ${business?.language || "English"} explaining that the pipeline currently has 0 leads and giving 3 concrete steps to set up their profile, log incoming inquiries, and capture fast quote follow-ups.`
     : `Write a concise, practical daily business briefing in ${business?.language || "English"} tailored to a busy small service business owner. Provide a non-empty headline, a concrete next-30-minute priorityAction, and 3 actionable insights citing real customer names and exact currency figures from the snapshot. Avoid generic buzzwords.`
-}
+}`;
 
         const validated = await callWithRetry(async (abortSignal) => {
           const response = await ai.models.generateContent({
@@ -725,10 +725,10 @@ ${
       ) {
         const escaped = stripped.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-       const unaccentedRegex = new RegExp(
-  `(?:^|[^\\p{Script=Latin}])${escaped}(?:$|[^\\p{Script=Latin}])`,
-  "iu"
-);
+        const unaccentedRegex = new RegExp(
+          `(?:^|[^\\p{Script=Latin}])${escaped}(?:$|[^\\p{Script=Latin}])`,
+          "iu"
+        );
 
         if (unaccentedRegex.test(text)) {
           return cleanToken;
@@ -769,15 +769,15 @@ ${
     const { customerName, businessName, ownerName, currencySymbol } = facts;
     const isEnglish = langKey === "english";
 
-    const combinedOutput = \`\${parsed.subject || ""} \${msg} \${
+    const combinedOutput = `${parsed.subject || ""} ${msg} ${
       isEnglish ? "" : parsed.englishTranslation || ""
-    }\`;
+    }`;
 
     if (customerName && customerName !== "Valued Customer") {
       if (!msg.includes(customerName)) {
         return {
           valid: false,
-          reason: \`"message" must include the exact stored customer name "\${customerName}" verbatim.\`,
+          reason: `"message" must include the exact stored customer name "${customerName}" verbatim.`,
         };
       }
 
@@ -787,7 +787,7 @@ ${
       ) {
         return {
           valid: false,
-          reason: \`"englishTranslation" must preserve the exact stored customer name "\${customerName}" verbatim.\`,
+          reason: `"englishTranslation" must preserve the exact stored customer name "${customerName}" verbatim.`,
         };
       }
 
@@ -799,7 +799,7 @@ ${
       if (strippedToken) {
         return {
           valid: false,
-          reason: \`Customer name accent must be preserved exactly ("\${strippedToken}" in "\${customerName}").\`,
+          reason: `Customer name accent must be preserved exactly ("${strippedToken}" in "${customerName}").`,
         };
       }
     }
@@ -808,7 +808,7 @@ ${
       if (!msg.includes(businessName)) {
         return {
           valid: false,
-          reason: \`"message" must include the exact business name "\${businessName}" verbatim.\`,
+          reason: `"message" must include the exact business name "${businessName}" verbatim.`,
         };
       }
 
@@ -818,7 +818,7 @@ ${
       ) {
         return {
           valid: false,
-          reason: \`"englishTranslation" must preserve the exact business name "\${businessName}" verbatim.\`,
+          reason: `"englishTranslation" must preserve the exact business name "${businessName}" verbatim.`,
         };
       }
     }
@@ -832,14 +832,14 @@ ${
         if (msg.includes(sym)) {
           return {
             valid: false,
-            reason: \`Preserve the exact business currency symbol "\${currencySymbol}"—do not substitute "\${sym}".\`,
+            reason: `Preserve the exact business currency symbol "${currencySymbol}"—do not substitute "${sym}".`,
           };
         }
       }
     }
 
     const ignoredNames = [businessName, ownerName, customerName];
-    let textToCheck = \`\${parsed.subject || ""} \${msg}\`;
+    let textToCheck = `${parsed.subject || ""} ${msg}`;
 
     for (const rawName of ignoredNames) {
       const trimmed = rawName?.trim();
@@ -926,9 +926,9 @@ ${
     if (englishLeakWords.length >= 2) {
       return {
         valid: false,
-        reason: \`Detected English prose (\${englishLeakWords
+        reason: `Detected English prose (${englishLeakWords
           .slice(0, 3)
-          .join(", ")}) instead of \${langKey}.\`,
+          .join(", ")}) instead of ${langKey}.`,
       };
     }
 
@@ -955,14 +955,13 @@ ${
       if (matches.length < 2) {
         return {
           valid: false,
-          reason: \`Insufficient \${langKey} vocabulary markers found in message.\`,
+          reason: `Insufficient ${langKey} vocabulary markers found in message.`,
         };
       }
     }
 
     return { valid: true };
   }
-
   // 2. Personalized Multi-Language Customer Follow-Up Generator
   app.post(
     "/api/ai/followup",
@@ -982,7 +981,7 @@ ${
         const langSpec = LANGUAGE_SPECS[langKey] || {
           name: requestedLanguage,
           nativeName: requestedLanguage,
-          instructions: \`Write 100% of the prose in \${requestedLanguage} while keeping the customer name, business name, and exact price verbatim.\`,
+          instructions: `Write 100% of the prose in ${requestedLanguage} while keeping the customer name, business name, and exact price verbatim.`,
         };
 
         const isEnglish = langKey === "english";
@@ -998,24 +997,24 @@ ${
 
         const currencySymbol = String(business?.currencySymbol || "$");
 
-        const priceLabel = \`\${currencySymbol}\${lead?.estimatedValue ?? 0}\`;
+        const priceLabel = `${currencySymbol}${lead?.estimatedValue ?? 0}`;
 
         const followUpSchema = {
           type: Type.OBJECT,
           properties: {
             subject: {
               type: Type.STRING,
-              description: \`Email subject line or short message preview header written ENTIRELY in \${langSpec.name} (\${langSpec.nativeName}). If mentioning the customer or business name, keep "\${customerName}" and "\${businessName}" verbatim as stored.\`,
+              description: `Email subject line or short message preview header written ENTIRELY in ${langSpec.name} (${langSpec.nativeName}). If mentioning the customer or business name, keep "${customerName}" and "${businessName}" verbatim as stored.`,
             },
             message: {
               type: Type.STRING,
-              description: \`Complete ready-to-copy customer message written in \${langSpec.name} (\${langSpec.nativeName}). MUST include the exact customer name "\${customerName}" and business name "\${businessName}" verbatim. Never include any English verification translation inside this field.\`,
+              description: `Complete ready-to-copy customer message written in ${langSpec.name} (${langSpec.nativeName}). MUST include the exact customer name "${customerName}" and business name "${businessName}" verbatim. Never include any English verification translation inside this field.`,
             },
             englishTranslation: {
               type: Type.STRING,
               description: isEnglish
                 ? "Must be an empty string because the target language is English."
-                : \`Accurate English verification translation of the \${langSpec.name} message for the business owner. MUST also preserve "\${customerName}" and "\${businessName}" verbatim.\`,
+                : `Accurate English verification translation of the ${langSpec.name} message for the business owner. MUST also preserve "${customerName}" and "${businessName}" verbatim.`,
             },
             whyThisWorks: {
               type: Type.STRING,
@@ -1031,44 +1030,44 @@ ${
           ],
         };
 
-        const buildFollowUpPrompt = (retryReason?: string) => \`MANDATORY OUTPUT LANGUAGE: \${langSpec.name} (\${langSpec.nativeName}).
-\${langSpec.instructions}
-\${
+        const buildFollowUpPrompt = (retryReason?: string) => `MANDATORY OUTPUT LANGUAGE: ${langSpec.name} (${langSpec.nativeName}).
+${langSpec.instructions}
+${
   retryReason
-    ? \`\\nCRITICAL CORRECTION REQUIRED: Your previous output failed verification (\${retryReason}). Fix this immediately: write all prose 100% in \${langSpec.name} (\${langSpec.nativeName}) AND include the exact verbatim strings "\${customerName}" and "\${businessName}" with their exact original spelling, characters, and accents.\\n\`
+    ? `\nCRITICAL CORRECTION REQUIRED: Your previous output failed verification (${retryReason}). Fix this immediately: write all prose 100% in ${langSpec.name} (${langSpec.nativeName}) AND include the exact verbatim strings "${customerName}" and "${businessName}" with their exact original spelling, characters, and accents.\n`
     : ""
 }
 Exact Factual Strings (NEVER translate, transliterate, anglicize, autocorrect, or alter these):
-- Exact Customer Name (copy character-for-character): "\${customerName}"
-- Exact Business Name (copy character-for-character): "\${businessName}"
-- Exact Sender / Owner Name: "\${ownerName}"
-- Exact Quoted / Service Price: "\${priceLabel}" (\${business?.currencyCode || "USD"})
+- Exact Customer Name (copy character-for-character): "${customerName}"
+- Exact Business Name (copy character-for-character): "${businessName}"
+- Exact Sender / Owner Name: "${ownerName}"
+- Exact Quoted / Service Price: "${priceLabel}" (${business?.currencyCode || "USD"})
 
-Business & Customer Context (translate service descriptions & notes naturally into \${langSpec.name}):
-- Industry: \${business?.industry || "Service Business"}
-- Country: \${business?.country || "United Kingdom"}
-- Requested Service: \${lead?.service || "Service Inquiry"}
-- Pipeline Stage: \${lead?.stage || "Quoted"}
-- Last Contacted: \${lead?.lastContactedAt || "Recently"}
-- Last Completed Service Date: \${lead?.lastServiceDate || "None recorded"}
-- Recurring Cycle Days: \${lead?.recurringIntervalDays || "Not recurring"}
-- Customer Notes: \${lead?.notes || "None"}
+Business & Customer Context (translate service descriptions & notes naturally into ${langSpec.name}):
+- Industry: ${business?.industry || "Service Business"}
+- Country: ${business?.country || "United Kingdom"}
+- Requested Service: ${lead?.service || "Service Inquiry"}
+- Pipeline Stage: ${lead?.stage || "Quoted"}
+- Last Contacted: ${lead?.lastContactedAt || "Recently"}
+- Last Completed Service Date: ${lead?.lastServiceDate || "None recorded"}
+- Recurring Cycle Days: ${lead?.recurringIntervalDays || "Not recurring"}
+- Customer Notes: ${lead?.notes || "None"}
 
 Message Specifications:
-- Required Customer Message Language: \${langSpec.name} (\${langSpec.nativeName})
-- Delivery Channel: \${channel || "WhatsApp / SMS"}
-- Follow-Up Goal / Tone: \${goal || "Warm Quote Follow-Up"}
-- Special Instructions from Owner: \${customNote || "Keep it warm, natural, low-pressure, and easy to reply to."}
+- Required Customer Message Language: ${langSpec.name} (${langSpec.nativeName})
+- Delivery Channel: ${channel || "WhatsApp / SMS"}
+- Follow-Up Goal / Tone: ${goal || "Warm Quote Follow-Up"}
+- Special Instructions from Owner: ${customNote || "Keep it warm, natural, low-pressure, and easy to reply to."}
 
 Strict Rules:
-1. Write all sentences in "subject" and "message" 100% in \${langSpec.name} (\${langSpec.nativeName}). Translate English service names and notes naturally into \${langSpec.name}.
-2. EXACT NAME & FACT PRESERVATION: Include the customer's exact stored name "\${customerName}" and the business name "\${businessName}" verbatim in "message" and in "englishTranslation" when non-English. Keep currency symbol "\${currencySymbol}" and price "\${priceLabel}" exact.
-3. Keep WhatsApp / SMS concise (under 95 words) and conversational. For Email, write 2–3 clear paragraphs. For Call Script, write natural spoken talking points in \${langSpec.name}.
-4. Keep "englishTranslation" completely separate from "message": \${
+1. Write all sentences in "subject" and "message" 100% in ${langSpec.name} (${langSpec.nativeName}). Translate English service names and notes naturally into ${langSpec.name}.
+2. EXACT NAME & FACT PRESERVATION: Include the customer's exact stored name "${customerName}" and the business name "${businessName}" verbatim in "message" and in "englishTranslation" when non-English. Keep currency symbol "${currencySymbol}" and price "${priceLabel}" exact.
+3. Keep WhatsApp / SMS concise (under 95 words) and conversational. For Email, write 2–3 clear paragraphs. For Call Script, write natural spoken talking points in ${langSpec.name}.
+4. Keep "englishTranslation" completely separate from "message": ${
           isEnglish
             ? 'set "englishTranslation" to "".'
-            : \`provide a faithful English translation of "message" inside "englishTranslation" ONLY.\`
-        }\`;
+            : 'provide a faithful English translation of "message" inside "englishTranslation" ONLY.'
+        }`;
 
         const generateAttempt = async (retryReason?: string) => {
           const response = await callWithRetry((abortSignal) =>
@@ -1077,7 +1076,7 @@ Strict Rules:
               contents: buildFollowUpPrompt(retryReason),
               config: {
                 abortSignal,
-                systemInstruction: \`You are a native-level multilingual customer communication writer for small service businesses. You ALWAYS write all message prose 100% in \${langSpec.name} (\${langSpec.nativeName}), while strictly preserving customer names ("\${customerName}"), business names ("\${businessName}"), and currency/prices ("\${priceLabel}") verbatim character-for-character.\`,
+                systemInstruction: `You are a native-level multilingual customer communication writer for small service businesses. You ALWAYS write all message prose 100% in ${langSpec.name} (${langSpec.nativeName}), while strictly preserving customer names ("${customerName}"), business names ("${businessName}"), and currency/prices ("${priceLabel}") verbatim character-for-character.`,
                 responseMimeType: "application/json",
                 responseSchema: followUpSchema,
               },
@@ -1134,7 +1133,7 @@ Strict Rules:
 
         if (!check.valid) {
           console.warn(
-            \`[RevenuePilot AI] Verification failed for \${langSpec.name}: \${check.reason}. Running corrective pass...\`
+            `[RevenuePilot AI] Verification failed for ${langSpec.name}: ${check.reason}. Running corrective pass...`
           );
 
           parsed = await generateAttempt(check.reason);
@@ -1147,7 +1146,7 @@ Strict Rules:
 
           if (!check.valid) {
             throw new Error(
-              \`LANGUAGE_VERIFICATION_FAILED: Generated draft did not pass \${langSpec.name} verification (\${check.reason}).\`
+              `LANGUAGE_VERIFICATION_FAILED: Generated draft did not pass ${langSpec.name} verification (${check.reason}).`
             );
           }
         }
@@ -1172,11 +1171,11 @@ Strict Rules:
         const { business, opportunities } = req.body ?? {};
         const ai = getAIClient();
 
-        const prompt = \`Review these detected customer follow-up and recurring service gap opportunities for "\${business?.businessName}" (\${business?.industry}, currency \${business?.currencySymbol || "$"}):
+        const prompt = `Review these detected customer follow-up and recurring service gap opportunities for "${business?.businessName}" (${business?.industry}, currency ${business?.currencySymbol || "$"}):
 
-\${JSON.stringify(opportunities ?? [], null, 2)}
+${JSON.stringify(opportunities ?? [], null, 2)}
 
-For each opportunity (matched by leadId), craft a sharp, customer-specific recovery angle (1-2 sentences) explaining the exact hook to win the booking right now, plus a concise executive summary of how best to sequence outreach today. Respond in \${business?.language || "English"}.\`;
+For each opportunity (matched by leadId), craft a sharp, customer-specific recovery angle (1-2 sentences) explaining the exact hook to win the booking right now, plus a concise executive summary of how best to sequence outreach today. Respond in ${business?.language || "English"}.`;
 
         const response = await callWithRetry((abortSignal) =>
           ai.models.generateContent({
@@ -1239,29 +1238,29 @@ For each opportunity (matched by leadId), craft a sharp, customer-specific recov
         const { business, metrics, stageCounts, question } = req.body ?? {};
         const ai = getAIClient();
 
-        const prompt = \`Business Profile:
-- Name: \${business?.businessName}
-- Industry: \${business?.industry}
-- Country: \${business?.country}
-- Currency: \${business?.currencyCode} (\${business?.currencySymbol})
-- Language: \${business?.language || "English"}
+        const prompt = `Business Profile:
+- Name: ${business?.businessName}
+- Industry: ${business?.industry}
+- Country: ${business?.country}
+- Currency: ${business?.currencyCode} (${business?.currencySymbol})
+- Language: ${business?.language || "English"}
 
 Live Funnel Metrics:
-- Total Leads: \${metrics?.totalLeads ?? 0}
-- Stage Breakdown: \${JSON.stringify(stageCounts ?? {})}
-- Pending Follow-Ups: \${metrics?.pendingFollowUps ?? 0}
-- Open & Recoverable Pipeline: \${business?.currencySymbol || "$"}\${metrics?.potentialRevenue ?? 0}
-- Won Revenue: \${business?.currencySymbol || "$"}\${metrics?.wonRevenue ?? 0}
-- Win Rate: \${metrics?.conversionRate ?? 0}%
-- Recurring Service Gaps Count: \${metrics?.recurringGapsCount ?? 0}
+- Total Leads: ${metrics?.totalLeads ?? 0}
+- Stage Breakdown: ${JSON.stringify(stageCounts ?? {})}
+- Pending Follow-Ups: ${metrics?.pendingFollowUps ?? 0}
+- Open & Recoverable Pipeline: ${business?.currencySymbol || "$"}${metrics?.potentialRevenue ?? 0}
+- Won Revenue: ${business?.currencySymbol || "$"}${metrics?.wonRevenue ?? 0}
+- Win Rate: ${metrics?.conversionRate ?? 0}%
+- Recurring Service Gaps Count: ${metrics?.recurringGapsCount ?? 0}
 
-\${
+${
   question
-    ? \`Specific Owner Question: "\${question}"\\nAnswer this question directly while grounding your recommendations in their exact business numbers and industry (\${business?.industry}).\`
-    : \`Provide 4 high-impact conversion and daily operations improvements tailored specifically to \${business?.industry} businesses with this exact funnel profile.\`
+    ? `Specific Owner Question: "${question}"\nAnswer this question directly while grounding your recommendations in their exact business numbers and industry (${business?.industry})`
+    : `Provide 4 high-impact conversion and daily operations improvements tailored specifically to ${business?.industry} businesses with this exact funnel profile.`
 }
 
-Write your response in \${business?.language || "English"}.\`;
+Write your response in ${business?.language || "English"}.`;
 
         const response = await callWithRetry((abortSignal) =>
           ai.models.generateContent({
@@ -1392,7 +1391,7 @@ Write your response in \${business?.language || "English"}.\`;
 
   app.listen(PORT, "0.0.0.0", () => {
     console.log(
-      \`RevenuePilot AI server listening on http://0.0.0.0:\${PORT}\`
+      `RevenuePilot AI server listening on http://0.0.0.0:${PORT}`
     );
   });
 }

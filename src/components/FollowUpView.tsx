@@ -1,3 +1,4 @@
+
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Check,
@@ -58,9 +59,10 @@ export const FollowUpView: React.FC<FollowUpViewProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<boolean>(false);
   const [savedNotice, setSavedNotice] = useState<boolean>(false);
+
   const [scheduledAt, setScheduledAt] = useState('');
-const [scheduling, setScheduling] = useState(false);
-const [scheduleNotice, setScheduleNotice] = useState('');
+  const [scheduling, setScheduling] = useState(false);
+  const [scheduleNotice, setScheduleNotice] = useState('');
 
   // Quick recipient fields when workspace has 0 saved leads
   const [quickName, setQuickName] = useState<string>('');
@@ -75,7 +77,9 @@ const [scheduleNotice, setScheduleNotice] = useState('');
   const effectiveLead: Lead | null = useMemo(() => {
     if (selectedLead) return selectedLead;
     if (!quickName.trim() || !quickService.trim()) return null;
+
     const nowIso = new Date().toISOString();
+
     return {
       id: 'quick-draft',
       name: quickName.trim(),
@@ -105,11 +109,12 @@ const [scheduleNotice, setScheduleNotice] = useState('');
     }
   }, [initialGoal]);
 
-  // Populate starter draft or saved draft ONLY when switching to a different customer ID.
-  // Never overwrite the user's selected language automatically.
+  // Populate starter draft or saved draft ONLY when switching customer ID.
   const selectedId = selectedLead?.id || '';
+
   useEffect(() => {
     if (!selectedLead) return;
+
     setError(null);
     setCopied(false);
     setSavedNotice(false);
@@ -137,6 +142,7 @@ const [scheduleNotice, setScheduleNotice] = useState('');
     setWhyThisWorks(
       'Choose your preferred language and format on the left, then click Generate AI Message.'
     );
+
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId]);
 
@@ -147,7 +153,9 @@ const [scheduleNotice, setScheduleNotice] = useState('');
       );
       return;
     }
+
     const requestedLanguage = language;
+
     setGenerating(true);
     setError(null);
     setCopied(false);
@@ -162,6 +170,7 @@ const [scheduleNotice, setScheduleNotice] = useState('');
         goal,
         customNote,
       });
+
       setSubject(result.subject || '');
       setMessageBody(result.message || '');
       setEnglishTranslation(
@@ -201,69 +210,10 @@ const [scheduleNotice, setScheduleNotice] = useState('');
     }
   };
 
+  // Save draft and log contact
   const handleSaveAndMarkContacted = () => {
-    const handleScheduleFollowUp = async () => {
-  if (!selectedLead || selectedLead.id === 'quick-draft') {
-    setError('Please select a saved customer lead.');
-    return;
-  }
-
-  if (!messageBody.trim()) {
-    setError('Generate or write a message first.');
-    return;
-  }
-
-  if (channel === 'Call Script') {
-    setError('Call Scripts cannot be scheduled for automatic delivery.');
-    return;
-  }
-
-  const recipient =
-    channel === 'Email' ? selectedLead.email : selectedLead.phone;
-
-  if (!recipient?.trim()) {
-    setError(
-      channel === 'Email'
-        ? 'This customer has no email address saved.'
-        : 'This customer has no phone number saved.'
-    );
-    return;
-  }
-
-  if (!scheduledAt) {
-    setError('Please select a date and time.');
-    return;
-  }
-
-  setScheduling(true);
-  setError(null);
-  setScheduleNotice('');
-
-  try {
-    const result = await scheduleAutomationTask({
-      leadId: selectedLead.id,
-      channel: channel === 'Email' ? 'email' : 'whatsapp',
-      type: 'follow_up',
-      scheduledAt: new Date(scheduledAt).toISOString(),
-      message: messageBody.trim(),
-      subject: channel === 'Email' ? subject.trim() : undefined,
-    });
-
-    setScheduleNotice(
-      `Task queued successfully. Task ID: ${result.taskId}`
-    );
-    setScheduledAt('');
-  } catch (err) {
-    setError(
-      err instanceof Error
-        ? err.message
-        : 'Could not schedule this follow-up.'
-    );
-  } finally {
-    setScheduling(false);
-  }
-};
     if (!selectedLead || !messageBody.trim()) return;
+
     onSaveDraftAndLogContact(selectedLead.id, {
       subject: subject.trim(),
       message: messageBody,
@@ -271,8 +221,72 @@ const [scheduleNotice, setScheduleNotice] = useState('');
       channel,
       savedAt: new Date().toISOString(),
     });
+
     setSavedNotice(true);
     setTimeout(() => setSavedNotice(false), 2600);
+  };
+
+  // Schedule a follow-up task. This only queues a task; it does not send a message.
+  const handleScheduleFollowUp = async () => {
+    if (!selectedLead || selectedLead.id === 'quick-draft') {
+      setError('Please select a saved customer lead.');
+      return;
+    }
+
+    if (!messageBody.trim()) {
+      setError('Generate or write a message first.');
+      return;
+    }
+
+    if (channel === 'Call Script') {
+      setError('Call Scripts cannot be scheduled.');
+      return;
+    }
+
+    const recipient =
+      channel === 'Email' ? selectedLead.email : selectedLead.phone;
+
+    if (!recipient?.trim()) {
+      setError(
+        channel === 'Email'
+          ? 'This customer has no email address saved.'
+          : 'This customer has no phone number saved.'
+      );
+      return;
+    }
+
+    if (!scheduledAt) {
+      setError('Please select a date and time.');
+      return;
+    }
+
+    setScheduling(true);
+    setError(null);
+    setScheduleNotice('');
+
+    try {
+      const result = await scheduleAutomationTask({
+        leadId: selectedLead.id,
+        channel: channel === 'Email' ? 'email' : 'whatsapp',
+        type: 'follow_up',
+        scheduledAt: new Date(scheduledAt).toISOString(),
+        message: messageBody.trim(),
+        subject: channel === 'Email' ? subject.trim() : undefined,
+      });
+
+      setScheduleNotice(
+        `Task queued successfully. Task ID: ${result.taskId}`
+      );
+      setScheduledAt('');
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Could not schedule this follow-up.'
+      );
+    } finally {
+      setScheduling(false);
+    }
   };
 
   const wordCount = useMemo(() => {
@@ -309,6 +323,7 @@ const [scheduleNotice, setScheduleNotice] = useState('');
               Add a customer lead to your pipeline to save drafts and track contact history, or enter quick recipient details below to generate a one-off AI message immediately.
             </p>
           </div>
+
           <button
             type="button"
             onClick={onAddLead}
@@ -331,6 +346,7 @@ const [scheduleNotice, setScheduleNotice] = useState('');
               >
                 1. Select Customer
               </label>
+
               <select
                 id="followup-customer"
                 value={selectedLead.id}
@@ -344,7 +360,6 @@ const [scheduleNotice, setScheduleNotice] = useState('');
                 ))}
               </select>
 
-              {/* Unboxed Customer Context Summary */}
               <div className="mt-3 pt-3 border-t border-slate-100 text-xs text-slate-600 space-y-1">
                 <p className="font-medium text-slate-900">{selectedLead.service}</p>
                 <p>
@@ -354,6 +369,7 @@ const [scheduleNotice, setScheduleNotice] = useState('');
                   </span>{' '}
                   · Last contact {formatRelativeDays(selectedLead.lastContactedAt)}
                 </p>
+
                 {selectedLead.notes && (
                   <p className="text-slate-500">Notes: {selectedLead.notes}</p>
                 )}
@@ -364,6 +380,7 @@ const [scheduleNotice, setScheduleNotice] = useState('');
               <p className="text-xs font-semibold text-slate-700">
                 1. Quick Recipient Details
               </p>
+
               <div>
                 <label
                   htmlFor="quick-customer-name"
@@ -380,6 +397,7 @@ const [scheduleNotice, setScheduleNotice] = useState('');
                   className="w-full h-10 px-3 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600"
                 />
               </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label
@@ -397,6 +415,7 @@ const [scheduleNotice, setScheduleNotice] = useState('');
                     className="w-full h-10 px-3 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600"
                   />
                 </div>
+
                 <div>
                   <label
                     htmlFor="quick-quote-value"
@@ -427,6 +446,7 @@ const [scheduleNotice, setScheduleNotice] = useState('');
               >
                 2. Message Language
               </label>
+
               <div className="relative">
                 <Globe className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <select
@@ -451,6 +471,7 @@ const [scheduleNotice, setScheduleNotice] = useState('');
               >
                 3. Follow-Up Goal
               </label>
+
               <select
                 id="followup-goal"
                 value={goal}
@@ -470,6 +491,7 @@ const [scheduleNotice, setScheduleNotice] = useState('');
             <span className="block text-xs font-semibold text-slate-700 mb-1.5">
               4. Format / Channel
             </span>
+
             <div
               role="group"
               aria-label="Message Format"
@@ -499,6 +521,7 @@ const [scheduleNotice, setScheduleNotice] = useState('');
             >
               5. Optional Offer or Availability Note
             </label>
+
             <input
               id="followup-custom"
               type="text"
@@ -535,6 +558,7 @@ const [scheduleNotice, setScheduleNotice] = useState('');
                 To: {effectiveLead ? effectiveLead.name : 'Recipient'} · {channel} · {language}
               </p>
             </div>
+
             <span className="font-mono tabular-nums text-xs text-slate-400">
               {wordCount} words · {messageBody.length} chars
             </span>
@@ -554,6 +578,7 @@ const [scheduleNotice, setScheduleNotice] = useState('');
               >
                 Email Subject Line
               </label>
+
               <input
                 id="draft-subject"
                 type="text"
@@ -571,6 +596,7 @@ const [scheduleNotice, setScheduleNotice] = useState('');
             >
               Message Body (Edit freely before copying)
             </label>
+
             <textarea
               id="draft-body"
               rows={7}
@@ -580,57 +606,59 @@ const [scheduleNotice, setScheduleNotice] = useState('');
               className="w-full p-3.5 rounded-lg border border-slate-300 text-sm text-slate-900 leading-relaxed focus:outline-none focus:ring-2 focus:ring-emerald-600"
             />
           </div>
-{selectedLead && channel !== 'Call Script' && (
-  <div className="p-4 rounded-xl border border-emerald-200 bg-emerald-50 space-y-3">
-    <div>
-      <h3 className="text-sm font-semibold text-slate-900">
-        Schedule Automatic Follow-Up
-      </h3>
-      <p className="text-xs text-slate-600 mt-1">
-        Save this message as a scheduled task for the selected customer.
-      </p>
-    </div>
 
-    <div>
-      <label
-        htmlFor="followup-schedule-time"
-        className="block text-xs font-medium text-slate-700 mb-1.5"
-      >
-        Schedule Date & Time
-      </label>
-      <input
-        id="followup-schedule-time"
-        type="datetime-local"
-        value={scheduledAt}
-        onChange={(e) => setScheduledAt(e.target.value)}
-        min={new Date(
-          Date.now() - new Date().getTimezoneOffset() * 60000
-        ).toISOString().slice(0, 16)}
-        className="w-full h-10 px-3 rounded-lg border border-slate-300 bg-white text-sm"
-      />
-    </div>
+          {selectedLead && channel !== 'Call Script' && (
+            <div className="p-4 rounded-xl border border-emerald-200 bg-emerald-50 space-y-3">
+              <div>
+                <h3 className="text-sm font-semibold text-slate-900">
+                  Schedule Automatic Follow-Up
+                </h3>
+                <p className="text-xs text-slate-600 mt-1">
+                  Save this message as a scheduled task for the selected customer.
+                </p>
+              </div>
 
-    <button
-      type="button"
-      onClick={handleScheduleFollowUp}
-      disabled={scheduling || !messageBody.trim()}
-      className="w-full min-h-[42px] px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-medium rounded-lg disabled:opacity-50"
-    >
-      {scheduling ? 'Saving Scheduled Task...' : 'Schedule Follow-Up'}
-    </button>
+              <div>
+                <label
+                  htmlFor="followup-schedule-time"
+                  className="block text-xs font-medium text-slate-700 mb-1.5"
+                >
+                  Schedule Date & Time
+                </label>
 
-    {scheduleNotice && (
-      <p className="text-xs text-emerald-800 break-words">
-        {scheduleNotice}
-      </p>
-    )}
+                <input
+                  id="followup-schedule-time"
+                  type="datetime-local"
+                  value={scheduledAt}
+                  onChange={(e) => setScheduledAt(e.target.value)}
+                  min={new Date(
+                    Date.now() - new Date().getTimezoneOffset() * 60000
+                  ).toISOString().slice(0, 16)}
+                  className="w-full h-10 px-3 rounded-lg border border-slate-300 bg-white text-sm"
+                />
+              </div>
 
-    <p className="text-xs text-slate-600">
-      Queue scheduling only. Automatic delivery will remain disabled until
-      provider integration and customer consent verification are complete.
-    </p>
-  </div>
-)}
+              <button
+                type="button"
+                onClick={handleScheduleFollowUp}
+                disabled={scheduling || !messageBody.trim()}
+                className="w-full min-h-[42px] px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-medium rounded-lg disabled:opacity-50"
+              >
+                {scheduling ? 'Saving Scheduled Task...' : 'Schedule Follow-Up'}
+              </button>
+
+              {scheduleNotice && (
+                <p className="text-xs text-emerald-800 break-words">
+                  {scheduleNotice}
+                </p>
+              )}
+
+              <p className="text-xs text-slate-600">
+                Queue scheduling only. Automatic delivery will remain disabled until provider integration and customer consent verification are complete.
+              </p>
+            </div>
+          )}
+
           {englishTranslation && language !== 'English' && (
             <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200 space-y-1">
               <p className="text-xs font-semibold text-slate-700">

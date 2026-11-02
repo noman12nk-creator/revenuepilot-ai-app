@@ -556,9 +556,9 @@ ${JSON.stringify(topOpportunities ?? [], null, 2)}
 
 ${
   isEmptyWorkspace
-    ? \`IMPORTANT EMPTY WORKSPACE RULE: This workspace currently has 0 customer leads and \${business?.currencySymbol || "$"}0 in pipeline revenue. Do NOT invent or fabricate any customer names, quotes, or revenue figures. Write a welcoming, practical day-one briefing in \${business?.language || "English"} explaining that the pipeline currently has 0 leads and giving 3 concrete steps to set up their profile, log incoming inquiries, and capture fast quote follow-ups.\`
-    : \`Write a concise, practical daily business briefing in \${business?.language || "English"} tailored to a busy small service business owner. Provide a non-empty headline, a concrete next-30-minute priorityAction, and 3 actionable insights citing real customer names and exact currency figures from the snapshot. Avoid generic buzzwords.\`
-}`;
+    ? `IMPORTANT EMPTY WORKSPACE RULE: This workspace currently has 0 customer leads and ${business?.currencySymbol || "$"}0 in pipeline revenue. Do NOT invent or fabricate any customer names, quotes, or revenue figures. Write a welcoming, practical day-one briefing in ${business?.language || "English"} explaining that the pipeline currently has 0 leads and giving 3 concrete steps to set up their profile, log incoming inquiries, and capture fast quote follow-ups.`
+    : `Write a concise, practical daily business briefing in ${business?.language || "English"} tailored to a busy small service business owner. Provide a non-empty headline, a concrete next-30-minute priorityAction, and 3 actionable insights citing real customer names and exact currency figures from the snapshot. Avoid generic buzzwords.`
+}
 
         const validated = await callWithRetry(async (abortSignal) => {
           const response = await ai.models.generateContent({

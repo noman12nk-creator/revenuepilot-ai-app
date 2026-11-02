@@ -623,39 +623,7 @@ app.post(
     }
   }
 );
-
-      if (!supabaseResponse.ok) {
-        const errorDetails = await supabaseResponse.text();
-
-        console.error("Supabase task insert failed:", errorDetails);
-
-        await taskRef.update({
-          status: "failed",
-          updatedAt: new Date().toISOString(),
-        });
-
-        res.status(502).json({
-          success: false,
-          error: "Task could not be synced to the automation queue.",
-        });
-        return;
-      }
-
-      res.status(201).json({
-        success: true,
-        message: "Automation task saved to Firestore and Supabase.",
-        taskId: taskRef.id,
-      });
-    } catch (error) {
-      console.error("Automation task creation failed:", error);
-
-      res.status(500).json({
-        success: false,
-        error: "Could not create automation task.",
-      });
-    }
-  }
-);
+  
   // Firebase Admin workspace connection check
   app.get(
     "/api/ai/firebase-admin-check",

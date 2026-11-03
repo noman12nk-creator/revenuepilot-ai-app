@@ -24,6 +24,16 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidOptionalId(id) {
+      return id is string && id.size() <= 128 && (id == '' || id.matches('^[a-zA-Z0-9_\\-]+$'));
+    }
+
+    function isBoundedNumber(val, minVal, maxVal) {
+      return val is number &&
+        val >= minVal &&
+        val <= maxVal;
+    }
+
     function incoming() {
       return request.resource.data;
     }
@@ -32,23 +42,182 @@ service cloud.firestore {
       return resource.data;
     }
 
+    function isValidSingleLineText(val, maxLen) {
+      return val is string &&
+        val.size() >= 1 &&
+        val.size() <= maxLen &&
+        val.matches('^[^\\s\\p{Z}\\x{FEFF}\\x00-\\x1F\\x7F\\x{2028}\\x{2029}<>]([^\\x00-\\x1F\\x7F\\x{2028}\\x{2029}<>]*[^\\s\\p{Z}\\x{FEFF}\\x00-\\x1F\\x7F\\x{2028}\\x{2029}<>])?$');
+    }
+
     function isValidIndustry(val) {
-      return val is string && val.size() >= 1 && val.size() <= 60 && (
-        val == 'Cleaning Services' ||
-        val == 'Home Maintenance' ||
-        val == 'Salon & Beauty' ||
-        val == 'Repair Services' ||
-        val == 'Appointment Services'
+      return isValidSingleLineText(val, 80);
+    }
+
+    // Multiline LF (\n) permitted inside summary; tabs, CR, other C0/DEL controls, U+2028/U+2029, and < > rejected
+    function isValidBusinessSummary(val) {
+      return val is string &&
+        val.size() <= 600 && (
+          val == '' ||
+          val.matches('^[^\\s\\p{Z}\\x{FEFF}\\x00-\\x1F\\x7F\\x{2028}\\x{2029}<>]([^\\x00-\\x09\\x0B-\\x1F\\x7F\\x{2028}\\x{2029}<>]*[^\\s\\p{Z}\\x{FEFF}\\x00-\\x1F\\x7F\\x{2028}\\x{2029}<>])?$')
+        );
+    }
+
+    // Structural server-side HTTP/HTTPS URL check (client additionally enforces full WHATWG URL parsing)
+    function isValidBookingUrl(val) {
+      return val is string &&
+        val.size() <= 300 && (
+          val == '' || (
+            val.size() >= 11 &&
+            val.matches('^https?://([A-Za-z0-9]([A-Za-z0-9\\-]{0,61}[A-Za-z0-9])?\\.)+([A-Za-z]{2,63}|xn--[A-Za-z0-9\\-]{1,58}[A-Za-z0-9])(:([1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]))?([/?#][^\\s\\p{Z}\\x{FEFF}\\x00-\\x1F\\x7F\\x{2028}\\x{2029}<>]*)?$')
+          )
+        );
+    }
+
+    // Structural server-side timezone identifier check (client additionally verifies against browser IANA TZDB)
+    function isValidTimezone(val) {
+      return val is string &&
+        val.size() <= 60 && (
+          val == '' || (
+            val.size() >= 3 &&
+            val.matches('^(UTC|GMT|Etc/GMT([+\\-][0-9]{1,2})?|[A-Za-z][A-Za-z0-9_+\\-]{1,30}(/[A-Za-z0-9_+\\-]{1,30}){1,2})$')
+          )
+        );
+    }
+
+    // Single-pass RE2 key & scalar check: enforces 1..60 single-line chars (no edge whitespace, C0/DEL, U+2028/U+2029, or <>),
+    // rejects dunder __.*__ keys, and validates string (<=200 single-line or empty), finite number [-1e12, 1e12], or bool.
+    function isValidCustomFieldEntry(kParam, vParam) {
+      let v = vParam;
+      return kParam.matches('^(?:[^_\\s\\p{Z}\\x{FEFF}\\x00-\\x1F\\x7F\\x{2028}\\x{2029}<>](?:[^\\x00-\\x1F\\x7F\\x{2028}\\x{2029}<>]{0,58}[^\\s\\p{Z}\\x{FEFF}\\x00-\\x1F\\x7F\\x{2028}\\x{2029}<>])?|_(?:[^_\\s\\p{Z}\\x{FEFF}\\x00-\\x1F\\x7F\\x{2028}\\x{2029}<>]|[^_\\x00-\\x1F\\x7F\\x{2028}\\x{2029}<>][^\\x00-\\x1F\\x7F\\x{2028}\\x{2029}<>]{0,57}[^\\s\\p{Z}\\x{FEFF}\\x00-\\x1F\\x7F\\x{2028}\\x{2029}<>])?|__(?:_?|[^\\x00-\\x1F\\x7F\\x{2028}\\x{2029}<>]{0,57}[^_\\s\\p{Z}\\x{FEFF}\\x00-\\x1F\\x7F\\x{2028}\\x{2029}<>]|[^\\x00-\\x1F\\x7F\\x{2028}\\x{2029}<>]{0,56}[^_\\x00-\\x1F\\x7F\\x{2028}\\x{2029}<>]_))$') && (
+        v is string
+          ? v.matches('^(?:[^\\s\\p{Z}\\x{FEFF}\\x00-\\x1F\\x7F\\x{2028}\\x{2029}<>](?:[^\\x00-\\x1F\\x7F\\x{2028}\\x{2029}<>]{0,198}[^\\s\\p{Z}\\x{FEFF}\\x00-\\x1F\\x7F\\x{2028}\\x{2029}<>])?)?$')
+          : (v is number ? (v >= -1000000000000 && v <= 1000000000000) : v is bool)
       );
     }
 
-    function isValidStage(val) {
-      return val is string && val.size() >= 3 && val.size() <= 20 && (
-        val == 'New' ||
-        val == 'Contacted' ||
-        val == 'Quoted' ||
-        val == 'Won' ||
-        val == 'Lost'
+    // Verified Firebase Rules primitives: rules.Map.size(), rules.Map.keys(), rules.Map.values(), rules.List[idx]
+    // Binds keys, vals, and sz via let so cf.keys()/cf.values()/cf.size() are evaluated once rather than macro-expanded per slot.
+    function isValidCustomFieldsNonEmpty(cf) {
+      let keys = cf.keys();
+      let vals = cf.values();
+      let sz = cf.size();
+      return sz <= 10 &&
+        !('constructor' in keys) &&
+        !('prototype' in keys) &&
+        isValidCustomFieldEntry(keys[0], vals[0]) && (
+          sz == 1 || (
+            isValidCustomFieldEntry(keys[1], vals[1]) && (
+              sz == 2 || (
+                isValidCustomFieldEntry(keys[2], vals[2]) && (
+                  sz == 3 || (
+                    isValidCustomFieldEntry(keys[3], vals[3]) && (
+                      sz == 4 || (
+                        isValidCustomFieldEntry(keys[4], vals[4]) && (
+                          sz == 5 || (
+                            isValidCustomFieldEntry(keys[5], vals[5]) && (
+                              sz == 6 || (
+                                isValidCustomFieldEntry(keys[6], vals[6]) && (
+                                  sz == 7 || (
+                                    isValidCustomFieldEntry(keys[7], vals[7]) && (
+                                      sz == 8 || (
+                                        isValidCustomFieldEntry(keys[8], vals[8]) && (
+                                          sz == 9 || isValidCustomFieldEntry(keys[9], vals[9])
+                                        )
+                                      )
+                                    )
+                                  )
+                                )
+                              )
+                            )
+                          )
+                        )
+                      )
+                    )
+                  )
+                )
+              )
+            )
+          )
+        );
+    }
+
+    function isValidCustomFields(cfParam) {
+      let cf = cfParam;
+      return cf is map && (
+        cf.size() == 0 ||
+        isValidCustomFieldsNonEmpty(cf)
+      );
+    }
+
+    function isValidChannel(val) {
+      return val is string && val.size() >= 3 && val.size() <= 16 && (
+        val == 'email' ||
+        val == 'sms' ||
+        val == 'whatsapp'
+      );
+    }
+
+    function isValidJobStatus(val) {
+      return val is string && val.size() >= 6 && val.size() <= 24 && (
+        val == 'scheduled' ||
+        val == 'pending_approval' ||
+        val == 'running' ||
+        val == 'completed' ||
+        val == 'failed' ||
+        val == 'canceled' ||
+        val == 'skipped'
+      );
+    }
+
+    function isValidMessageStatus(val) {
+      return val is string && val.size() >= 4 && val.size() <= 20 && (
+        val == 'queued' ||
+        val == 'pending_approval' ||
+        val == 'sending' ||
+        val == 'sent' ||
+        val == 'delivered' ||
+        val == 'failed' ||
+        val == 'replied' ||
+        val == 'received'
+      );
+    }
+
+    function isValidProvider(val) {
+      return val is string && val.size() >= 6 && val.size() <= 16 && (
+        val == 'resend' ||
+        val == 'twilio' ||
+        val == 'simulated'
+      );
+    }
+
+    function isValidAppointmentStatus(val) {
+      return val is string && val.size() >= 8 && val.size() <= 20 && (
+        val == 'scheduled' ||
+        val == 'confirmed' ||
+        val == 'completed' ||
+        val == 'canceled' ||
+        val == 'rescheduled'
+      );
+    }
+
+    function isValidAppointmentSource(val) {
+      return val is string && val.size() >= 6 && val.size() <= 20 && (
+        val == 'autopilot_ai' ||
+        val == 'manual' ||
+        val == 'inbound_reply'
+      );
+    }
+
+    function isValidActivityCategory(val) {
+      return val is string && val.size() >= 5 && val.size() <= 30 && (
+        val == 'lead_qualification' ||
+        val == 'schedule' ||
+        val == 'outbound_message' ||
+        val == 'inbound_reply' ||
+        val == 'opt_out' ||
+        val == 'appointment' ||
+        val == 'autopilot_config' ||
+        val == 'error'
       );
     }
 
@@ -77,6 +246,7 @@ service cloud.firestore {
     }
 
     // Blueprint Validator: Workspace (/workspaces/{workspaceId})
+    // Preserves legacy 10-key Workspace compatibility while allowing 3 optional Phase 1B business context fields
     function isValidWorkspace(data) {
       return isSignedIn() &&
         data.keys().hasAll([
@@ -100,6 +270,9 @@ service cloud.firestore {
           'currencyCode',
           'currencySymbol',
           'language',
+          'businessSummary',
+          'bookingUrl',
+          'timezone',
           'createdAt',
           'updatedAt'
         ]) &&
@@ -112,14 +285,43 @@ service cloud.firestore {
         data.currencyCode is string && data.currencyCode.size() >= 2 && data.currencyCode.size() <= 10 &&
         data.currencySymbol is string && data.currencySymbol.size() >= 1 && data.currencySymbol.size() <= 10 &&
         data.language is string && data.language.size() >= 1 && data.language.size() <= 40 &&
+        (!('businessSummary' in data) || isValidBusinessSummary(data.businessSummary)) &&
+        (!('bookingUrl' in data) || isValidBookingUrl(data.bookingUrl)) &&
+        (!('timezone' in data) || isValidTimezone(data.timezone)) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
 
     // Blueprint Validator: Lead (/workspaces/{workspaceId}/leads/{leadId})
-    function isValidLead(data) {
-      return isSignedIn() &&
-        data.keys().hasAll([
+    // Preserves legacy 26-key & Phase 1B 29-key Lead compatibility while allowing optional Phase 2 AI/Autopilot fields.
+    function isValidLeadAiStrings(data) {
+      let aiPriority = data.get('aiPriority', '');
+      let aiQualifiedSummary = data.get('aiQualifiedSummary', '');
+      let aiMissingInfo = data.get('aiMissingInfo', '');
+      let aiNextAction = data.get('aiNextAction', '');
+      let aiQualifiedAt = data.get('aiQualifiedAt', '');
+      let automationStatus = data.get('automationStatus', '');
+      let nextFollowUpAt = data.get('nextFollowUpAt', '');
+      let lastInboundAt = data.get('lastInboundAt', '');
+      return aiPriority is string && aiPriority in ['', 'High', 'Medium', 'Low'] &&
+        aiQualifiedSummary is string && aiQualifiedSummary.size() <= 600 &&
+        aiMissingInfo is string && aiMissingInfo.size() <= 400 &&
+        aiNextAction is string && aiNextAction.size() <= 300 &&
+        aiQualifiedAt is string && aiQualifiedAt.size() <= 40 &&
+        automationStatus is string && automationStatus in ['', 'idle', 'scheduled', 'awaiting_approval', 'paused', 'opted_out', 'completed'] &&
+        nextFollowUpAt is string && nextFollowUpAt.size() <= 40 &&
+        lastInboundAt is string && lastInboundAt.size() <= 40;
+    }
+
+    function isValidLeadAuthed(data) {
+      let keys = data.keys();
+      let uid = request.auth.uid;
+      let companyName = data.get('companyName', '');
+      let estimatedValue = data.estimatedValue;
+      let recurringIntervalDays = data.recurringIntervalDays;
+      let aiScore = data.get('aiScore', 0);
+      let followUpCount = data.get('followUpCount', 0);
+      return keys.hasAll([
           'id',
           'ownerId',
           'workspaceId',
@@ -147,11 +349,12 @@ service cloud.firestore {
           'createdAt',
           'updatedAt'
         ]) &&
-        data.keys().hasOnly([
+        keys.hasOnly([
           'id',
           'ownerId',
           'workspaceId',
           'name',
+          'companyName',
           'phone',
           'email',
           'serviceName',
@@ -165,6 +368,19 @@ service cloud.firestore {
           'source',
           'notes',
           'lostReason',
+          'customFields',
+          'doNotContact',
+          'aiScore',
+          'aiPriority',
+          'aiQualifiedSummary',
+          'aiMissingInfo',
+          'aiNextAction',
+          'aiQualifiedAt',
+          'automationStatus',
+          'nextFollowUpAt',
+          'followUpCount',
+          'lastInboundAt',
+          'smsOptIn',
           'isSample',
           'hasDraft',
           'draftSubject',
@@ -175,25 +391,31 @@ service cloud.firestore {
           'createdAt',
           'updatedAt'
         ]) &&
-        isValidId(data.id) &&
-        isValidId(data.ownerId) &&
-        data.ownerId == request.auth.uid &&
-        isValidId(data.workspaceId) &&
-        data.workspaceId == request.auth.uid &&
-        data.name is string && data.name.size() >= 1 && data.name.size() <= 140 &&
+        data.id is string && data.id.matches('^[a-zA-Z0-9_\\-]{1,128}$') &&
+        uid is string && uid.matches('^[a-zA-Z0-9_\\-]{1,128}$') &&
+        data.ownerId == uid &&
+        data.workspaceId == uid &&
+        data.name is string && data.name != '' && data.name.size() <= 140 &&
+        companyName is string && companyName.matches('^(?:[^\\s\\p{Z}\\x{FEFF}\\x00-\\x1F\\x7F\\x{2028}\\x{2029}<>](?:[^\\x00-\\x1F\\x7F\\x{2028}\\x{2029}<>]{0,138}[^\\s\\p{Z}\\x{FEFF}\\x00-\\x1F\\x7F\\x{2028}\\x{2029}<>])?)?$') &&
         data.phone is string && data.phone.size() <= 60 &&
         data.email is string && data.email.size() <= 160 &&
-        data.serviceName is string && data.serviceName.size() >= 1 && data.serviceName.size() <= 200 &&
-        isValidStage(data.stage) &&
-        data.estimatedValue is number && data.estimatedValue >= 0 && data.estimatedValue <= 100000000 &&
-        data.inquiryDate is string && data.inquiryDate.size() >= 1 && data.inquiryDate.size() <= 40 &&
-        data.lastContactedDate is string && data.lastContactedDate.size() >= 1 && data.lastContactedDate.size() <= 40 &&
+        data.serviceName is string && data.serviceName != '' && data.serviceName.size() <= 200 &&
+        data.stage is string && data.stage in ['New', 'Contacted', 'Quoted', 'Won', 'Lost'] &&
+        estimatedValue is number && estimatedValue >= 0 && estimatedValue <= 100000000 &&
+        data.inquiryDate is string && data.inquiryDate != '' && data.inquiryDate.size() <= 40 &&
+        data.lastContactedDate is string && data.lastContactedDate != '' && data.lastContactedDate.size() <= 40 &&
         data.lastServiceDate is string && data.lastServiceDate.size() <= 40 &&
-        data.recurringIntervalDays is number && data.recurringIntervalDays >= 0 && data.recurringIntervalDays <= 3650 &&
-        data.preferredLanguage is string && data.preferredLanguage.size() >= 1 && data.preferredLanguage.size() <= 40 &&
-        data.source is string && data.source.size() >= 1 && data.source.size() <= 80 &&
+        recurringIntervalDays is number && recurringIntervalDays >= 0 && recurringIntervalDays <= 3650 &&
+        data.preferredLanguage is string && data.preferredLanguage != '' && data.preferredLanguage.size() <= 40 &&
+        data.source is string && data.source != '' && data.source.size() <= 80 &&
         data.notes is string && data.notes.size() <= 2000 &&
         data.lostReason is string && data.lostReason.size() <= 300 &&
+        isValidCustomFields(data.get('customFields', {})) &&
+        data.get('doNotContact', false) is bool &&
+        aiScore is number && aiScore >= 0 && aiScore <= 100 &&
+        followUpCount is number && followUpCount >= 0 && followUpCount <= 100 &&
+        isValidLeadAiStrings(data) &&
+        data.get('smsOptIn', false) is bool &&
         data.isSample is bool &&
         data.hasDraft is bool &&
         data.draftSubject is string && data.draftSubject.size() <= 300 &&
@@ -203,6 +425,524 @@ service cloud.firestore {
         data.draftSavedDate is string && data.draftSavedDate.size() <= 40 &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
+    }
+
+    function isValidLead(rawData) {
+      let data = rawData;
+      return request.auth != null && isValidLeadAuthed(data);
+    }
+
+    function isValidLeadCreateTransition(workspaceId, leadId, rawInc) {
+      let inc = rawInc;
+      return request.auth.token.email_verified == true &&
+        inc.id == leadId &&
+        inc.workspaceId == workspaceId &&
+        (!inc.get('doNotContact', false) || (
+          inc.hasDraft == false &&
+          inc.draftSubject == '' &&
+          inc.draftMessage == '' &&
+          inc.draftLanguage == '' &&
+          inc.draftChannel == '' &&
+          inc.draftSavedDate == '' &&
+          inc.get('nextFollowUpAt', '') == '' &&
+          inc.get('automationStatus', '') in ['', 'opted_out']
+        )) &&
+        inc.createdAt == request.time &&
+        inc.updatedAt == request.time &&
+        isParentWorkspaceOwner(workspaceId);
+    }
+
+    function isValidLeadUpdateTransition(workspaceId, leadId, rawInc, rawCur) {
+      let inc = rawInc;
+      let cur = rawCur;
+      let changed = inc.diff(cur).affectedKeys();
+      return request.auth.token.email_verified == true &&
+        inc.id == leadId &&
+        inc.workspaceId == workspaceId &&
+        cur.ownerId == workspaceId &&
+        cur.workspaceId == workspaceId &&
+        inc.id == cur.id &&
+        inc.ownerId == cur.ownerId &&
+        inc.workspaceId == cur.workspaceId &&
+        inc.inquiryDate == cur.inquiryDate &&
+        inc.createdAt == cur.createdAt &&
+        inc.updatedAt == request.time &&
+        (
+          // Action 1: Pipeline Stage & Contact Date Quick Update
+          changed.hasOnly([
+            'stage',
+            'lastContactedDate',
+            'lastServiceDate',
+            'updatedAt'
+          ]) ||
+          // Action 2: Save AI Follow-Up Draft & Mark Contacted (blocked when lead opted out)
+          (
+            !cur.get('doNotContact', false) &&
+            changed.hasOnly([
+              'stage',
+              'lastContactedDate',
+              'hasDraft',
+              'draftSubject',
+              'draftMessage',
+              'draftLanguage',
+              'draftChannel',
+              'draftSavedDate',
+              'updatedAt'
+            ])
+          ) ||
+          // Action 3: Edit Full Customer Lead Details via LeadModal
+          changed.hasOnly([
+            'name',
+            'companyName',
+            'phone',
+            'email',
+            'serviceName',
+            'stage',
+            'estimatedValue',
+            'lastContactedDate',
+            'lastServiceDate',
+            'recurringIntervalDays',
+            'preferredLanguage',
+            'source',
+            'notes',
+            'lostReason',
+            'customFields',
+            'doNotContact',
+            'smsOptIn',
+            'isSample',
+            'updatedAt'
+          ]) ||
+          // Action 4: Autopilot AI Qualification, Scheduling & Reply CRM Sync
+          (
+            (
+              !inc.get('doNotContact', false) || (
+                inc.get('nextFollowUpAt', '') == '' &&
+                inc.get('automationStatus', '') in ['', 'opted_out', 'paused']
+              )
+            ) &&
+            changed.hasOnly([
+              'stage',
+              'notes',
+              'lostReason',
+              'lastContactedDate',
+              'lastServiceDate',
+              'doNotContact',
+              'aiScore',
+              'aiPriority',
+              'aiQualifiedSummary',
+              'aiMissingInfo',
+              'aiNextAction',
+              'aiQualifiedAt',
+              'automationStatus',
+              'nextFollowUpAt',
+              'followUpCount',
+              'lastInboundAt',
+              'smsOptIn',
+              'hasDraft',
+              'draftSubject',
+              'draftMessage',
+              'draftLanguage',
+              'draftChannel',
+              'draftSavedDate',
+              'updatedAt'
+            ])
+          )
+        ) &&
+        isParentWorkspaceOwner(workspaceId);
+    }
+
+    // Blueprint Validator: AutopilotConfig (/workspaces/{workspaceId}/autopilot/{configId})
+    function isValidAutopilotConfig(data) {
+      return isSignedIn() &&
+        data.keys().hasAll([
+          'ownerId',
+          'workspaceId',
+          'enabled',
+          'mode',
+          'emailEnabled',
+          'smsEnabled',
+          'whatsappEnabled',
+          'autoQualifyNewLeads',
+          'autoReplyInbound',
+          'businessHoursStart',
+          'businessHoursEnd',
+          'businessDays',
+          'timezone',
+          'initialDelayMinutes',
+          'followupDelayHours',
+          'winbackDelayDays',
+          'maxFollowUpsPerLead',
+          'maxDailyMessages',
+          'requireExplicitConsent',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId',
+          'workspaceId',
+          'enabled',
+          'mode',
+          'emailEnabled',
+          'smsEnabled',
+          'whatsappEnabled',
+          'autoQualifyNewLeads',
+          'autoReplyInbound',
+          'businessHoursStart',
+          'businessHoursEnd',
+          'businessDays',
+          'timezone',
+          'initialDelayMinutes',
+          'followupDelayHours',
+          'winbackDelayDays',
+          'maxFollowUpsPerLead',
+          'maxDailyMessages',
+          'requireExplicitConsent',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        isValidId(data.workspaceId) &&
+        data.workspaceId == request.auth.uid &&
+        data.enabled is bool &&
+        data.mode is string && data.mode.size() >= 4 && data.mode.size() <= 20 && (data.mode == 'manual_approval' || data.mode == 'auto') &&
+        data.emailEnabled is bool &&
+        data.smsEnabled is bool &&
+        data.whatsappEnabled is bool &&
+        data.autoQualifyNewLeads is bool &&
+        data.autoReplyInbound is bool &&
+        isBoundedNumber(data.businessHoursStart, 0, 23) &&
+        isBoundedNumber(data.businessHoursEnd, 1, 24) &&
+        data.businessHoursEnd > data.businessHoursStart &&
+        data.businessDays is list &&
+        data.businessDays.size() >= 1 &&
+        data.businessDays.size() <= 7 &&
+        data.businessDays[0] is number &&
+        data.businessDays.hasOnly([0, 1, 2, 3, 4, 5, 6]) &&
+        isValidTimezone(data.timezone) &&
+        isBoundedNumber(data.initialDelayMinutes, 0, 10080) &&
+        isBoundedNumber(data.followupDelayHours, 1, 720) &&
+        isBoundedNumber(data.winbackDelayDays, 7, 365) &&
+        isBoundedNumber(data.maxFollowUpsPerLead, 1, 10) &&
+        isBoundedNumber(data.maxDailyMessages, 1, 500) &&
+        data.requireExplicitConsent is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Blueprint Validator: FollowUpJob (/workspaces/{workspaceId}/followupJobs/{jobId})
+    function isValidFollowUpJob(data) {
+      return isSignedIn() &&
+        data.keys().hasAll([
+          'id',
+          'ownerId',
+          'workspaceId',
+          'leadId',
+          'leadName',
+          'channel',
+          'stepNumber',
+          'reason',
+          'status',
+          'scheduledFor',
+          'idempotencyKey',
+          'lockedBy',
+          'lockedUntil',
+          'attempts',
+          'maxAttempts',
+          'lastError',
+          'draftSubject',
+          'draftMessage',
+          'language',
+          'isSimulated',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'ownerId',
+          'workspaceId',
+          'leadId',
+          'leadName',
+          'channel',
+          'stepNumber',
+          'reason',
+          'status',
+          'scheduledFor',
+          'idempotencyKey',
+          'lockedBy',
+          'lockedUntil',
+          'attempts',
+          'maxAttempts',
+          'lastError',
+          'draftSubject',
+          'draftMessage',
+          'language',
+          'isSimulated',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        isValidId(data.workspaceId) &&
+        data.workspaceId == request.auth.uid &&
+        isValidId(data.leadId) &&
+        data.leadName is string && data.leadName.size() >= 1 && data.leadName.size() <= 140 &&
+        isValidChannel(data.channel) &&
+        isBoundedNumber(data.stepNumber, 1, 20) &&
+        data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 300 &&
+        isValidJobStatus(data.status) &&
+        data.scheduledFor is string && data.scheduledFor.size() >= 1 && data.scheduledFor.size() <= 40 &&
+        data.idempotencyKey is string && data.idempotencyKey.size() >= 4 && data.idempotencyKey.size() <= 160 &&
+        data.lockedBy is string && data.lockedBy.size() <= 120 &&
+        data.lockedUntil is string && data.lockedUntil.size() <= 40 &&
+        isBoundedNumber(data.attempts, 0, 20) &&
+        isBoundedNumber(data.maxAttempts, 1, 10) &&
+        data.lastError is string && data.lastError.size() <= 600 &&
+        data.draftSubject is string && data.draftSubject.size() <= 300 &&
+        data.draftMessage is string && data.draftMessage.size() <= 4000 &&
+        data.language is string && data.language.size() >= 1 && data.language.size() <= 40 &&
+        data.isSimulated is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Blueprint Validator: AutopilotMessage (/workspaces/{workspaceId}/messages/{messageId})
+    function isValidAutopilotMessage(data) {
+      return isSignedIn() &&
+        data.keys().hasAll([
+          'id',
+          'ownerId',
+          'workspaceId',
+          'leadId',
+          'leadName',
+          'jobId',
+          'direction',
+          'channel',
+          'provider',
+          'providerMessageId',
+          'toAddress',
+          'fromAddress',
+          'subject',
+          'body',
+          'status',
+          'errorCode',
+          'errorMessage',
+          'idempotencyKey',
+          'isSimulated',
+          'sentAt',
+          'deliveredAt',
+          'repliedAt',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'ownerId',
+          'workspaceId',
+          'leadId',
+          'leadName',
+          'jobId',
+          'direction',
+          'channel',
+          'provider',
+          'providerMessageId',
+          'toAddress',
+          'fromAddress',
+          'subject',
+          'body',
+          'status',
+          'errorCode',
+          'errorMessage',
+          'idempotencyKey',
+          'isSimulated',
+          'sentAt',
+          'deliveredAt',
+          'repliedAt',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        isValidId(data.workspaceId) &&
+        data.workspaceId == request.auth.uid &&
+        isValidId(data.leadId) &&
+        data.leadName is string && data.leadName.size() >= 1 && data.leadName.size() <= 140 &&
+        isValidOptionalId(data.jobId) &&
+        data.direction is string && data.direction.size() >= 7 && data.direction.size() <= 12 && (data.direction == 'outbound' || data.direction == 'inbound') &&
+        isValidChannel(data.channel) &&
+        isValidProvider(data.provider) &&
+        data.providerMessageId is string && data.providerMessageId.size() <= 160 &&
+        data.toAddress is string && data.toAddress.size() <= 160 &&
+        data.fromAddress is string && data.fromAddress.size() <= 160 &&
+        data.subject is string && data.subject.size() <= 300 &&
+        data.body is string && data.body.size() >= 1 && data.body.size() <= 4000 &&
+        isValidMessageStatus(data.status) &&
+        data.errorCode is string && data.errorCode.size() <= 80 &&
+        data.errorMessage is string && data.errorMessage.size() <= 600 &&
+        data.idempotencyKey is string && data.idempotencyKey.size() >= 4 && data.idempotencyKey.size() <= 160 &&
+        data.isSimulated is bool &&
+        // Strict Provider Honesty Invariant: simulated provider can never set isSimulated == false,
+        // and live sent/delivered/replied outbound messages require a real provider + non-empty providerMessageId
+        (data.provider != 'simulated' || data.isSimulated == true) &&
+        (
+          data.isSimulated == true ||
+          data.direction == 'inbound' ||
+          !(data.status in ['sent', 'delivered', 'replied']) ||
+          ((data.provider == 'resend' || data.provider == 'twilio') && data.providerMessageId.size() >= 3)
+        ) &&
+        data.sentAt is string && data.sentAt.size() <= 40 &&
+        data.deliveredAt is string && data.deliveredAt.size() <= 40 &&
+        data.repliedAt is string && data.repliedAt.size() <= 40 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Blueprint Validator: Appointment (/workspaces/{workspaceId}/appointments/{appointmentId})
+    function isValidAppointment(data) {
+      return isSignedIn() &&
+        data.keys().hasAll([
+          'id',
+          'ownerId',
+          'workspaceId',
+          'leadId',
+          'leadName',
+          'serviceName',
+          'scheduledStart',
+          'scheduledEnd',
+          'timezone',
+          'status',
+          'source',
+          'notes',
+          'bookingUrl',
+          'estimatedValue',
+          'isSimulated',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'ownerId',
+          'workspaceId',
+          'leadId',
+          'leadName',
+          'serviceName',
+          'scheduledStart',
+          'scheduledEnd',
+          'timezone',
+          'status',
+          'source',
+          'notes',
+          'bookingUrl',
+          'estimatedValue',
+          'isSimulated',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        isValidId(data.workspaceId) &&
+        data.workspaceId == request.auth.uid &&
+        isValidId(data.leadId) &&
+        data.leadName is string && data.leadName.size() >= 1 && data.leadName.size() <= 140 &&
+        data.serviceName is string && data.serviceName.size() >= 1 && data.serviceName.size() <= 200 &&
+        data.scheduledStart is string && data.scheduledStart.size() >= 1 && data.scheduledStart.size() <= 40 &&
+        data.scheduledEnd is string && data.scheduledEnd.size() <= 40 &&
+        isValidTimezone(data.timezone) &&
+        isValidAppointmentStatus(data.status) &&
+        isValidAppointmentSource(data.source) &&
+        data.notes is string && data.notes.size() <= 1000 &&
+        isValidBookingUrl(data.bookingUrl) &&
+        isBoundedNumber(data.estimatedValue, 0, 100000000) &&
+        data.isSimulated is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Blueprint Validator: ActivityLog (/workspaces/{workspaceId}/activityLogs/{logId})
+    function isValidActivityLog(data) {
+      return isSignedIn() &&
+        data.keys().hasAll([
+          'id',
+          'ownerId',
+          'workspaceId',
+          'leadId',
+          'leadName',
+          'category',
+          'title',
+          'detail',
+          'channel',
+          'provider',
+          'isSimulated',
+          'actor',
+          'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'ownerId',
+          'workspaceId',
+          'leadId',
+          'leadName',
+          'category',
+          'title',
+          'detail',
+          'channel',
+          'provider',
+          'isSimulated',
+          'actor',
+          'createdAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        isValidId(data.workspaceId) &&
+        data.workspaceId == request.auth.uid &&
+        isValidOptionalId(data.leadId) &&
+        data.leadName is string && data.leadName.size() <= 140 &&
+        isValidActivityCategory(data.category) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 240 &&
+        data.detail is string && data.detail.size() <= 1200 &&
+        data.channel is string && data.channel.size() <= 20 &&
+        data.provider is string && data.provider.size() <= 20 &&
+        data.isSimulated is bool &&
+        data.actor is string && data.actor.size() >= 2 && data.actor.size() <= 20 && (
+          data.actor == 'autopilot' ||
+          data.actor == 'ai' ||
+          data.actor == 'owner' ||
+          data.actor == 'webhook'
+        ) &&
+        data.createdAt is timestamp;
+    }
+
+    // Blueprint Validator: IdempotencyLock (/workspaces/{workspaceId}/idempotencyLocks/{lockId})
+    function isValidIdempotencyLock(data) {
+      return isSignedIn() &&
+        data.keys().hasAll([
+          'id',
+          'ownerId',
+          'workspaceId',
+          'scope',
+          'targetId',
+          'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'ownerId',
+          'workspaceId',
+          'scope',
+          'targetId',
+          'createdAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        isValidId(data.workspaceId) &&
+        data.workspaceId == request.auth.uid &&
+        data.scope is string && data.scope.size() >= 1 && data.scope.size() <= 60 &&
+        data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 160 &&
+        data.createdAt is timestamp;
     }
 
     // Blueprint Validator: SupportRequest (/supportRequests/{requestId})
@@ -258,13 +998,11 @@ service cloud.firestore {
 
     // Collection 1: Isolated Business Workspaces
     match /workspaces/{workspaceId} {
-      // Allow single-document fetch for workspace initialization check and live sync by owner only
       allow get: if isVerifiedUser() &&
         isValidId(workspaceId) &&
         request.auth.uid == workspaceId &&
         (resource == null || existing().ownerId == request.auth.uid);
 
-      // Never allow enumerating workspaces across tenants
       allow list: if false;
 
       allow create: if isVerifiedUser() &&
@@ -284,7 +1022,6 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
         (
-          // Action: UpdateWorkspaceSettings
           incoming().diff(existing()).affectedKeys().hasOnly([
             'businessName',
             'ownerName',
@@ -293,6 +1030,9 @@ service cloud.firestore {
             'currencyCode',
             'currencySymbol',
             'language',
+            'businessSummary',
+            'bookingUrl',
+            'timezone',
             'updatedAt'
           ])
         );
@@ -309,75 +1049,15 @@ service cloud.firestore {
           existing().workspaceId == workspaceId &&
           isParentWorkspaceOwner(workspaceId);
 
-        // Cost-safe Query Enforcer: evaluates resource.data using automatic single-field index without get()/exists()
         allow list: if isVerifiedUser() &&
           request.auth.uid == workspaceId &&
           existing().ownerId == request.auth.uid;
 
-        allow create: if isVerifiedUser() &&
-          isValidId(workspaceId) &&
-          isValidId(leadId) &&
-          request.auth.uid == workspaceId &&
-          isValidLead(incoming()) &&
-          incoming().id == leadId &&
-          incoming().workspaceId == workspaceId &&
-          incoming().createdAt == request.time &&
-          incoming().updatedAt == request.time &&
-          isParentWorkspaceOwner(workspaceId);
+        allow create: if isValidLead(incoming()) &&
+          isValidLeadCreateTransition(workspaceId, leadId, incoming());
 
         allow update: if isValidLead(incoming()) &&
-          isVerifiedUser() &&
-          isValidId(workspaceId) &&
-          isValidId(leadId) &&
-          request.auth.uid == workspaceId &&
-          existing().ownerId == request.auth.uid &&
-          existing().workspaceId == workspaceId &&
-          incoming().id == existing().id &&
-          incoming().ownerId == existing().ownerId &&
-          incoming().workspaceId == existing().workspaceId &&
-          incoming().inquiryDate == existing().inquiryDate &&
-          incoming().createdAt == existing().createdAt &&
-          incoming().updatedAt == request.time &&
-          (
-            // Action 1: Pipeline Stage & Contact Date Quick Update
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'stage',
-              'lastContactedDate',
-              'lastServiceDate',
-              'updatedAt'
-            ]) ||
-            // Action 2: Save AI Follow-Up Draft & Mark Contacted
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'stage',
-              'lastContactedDate',
-              'hasDraft',
-              'draftSubject',
-              'draftMessage',
-              'draftLanguage',
-              'draftChannel',
-              'draftSavedDate',
-              'updatedAt'
-            ]) ||
-            // Action 3: Edit Full Customer Lead Details via LeadModal
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'name',
-              'phone',
-              'email',
-              'serviceName',
-              'stage',
-              'estimatedValue',
-              'lastContactedDate',
-              'lastServiceDate',
-              'recurringIntervalDays',
-              'preferredLanguage',
-              'source',
-              'notes',
-              'lostReason',
-              'isSample',
-              'updatedAt'
-            ])
-          ) &&
-          isParentWorkspaceOwner(workspaceId);
+          isValidLeadUpdateTransition(workspaceId, leadId, incoming(), existing());
 
         allow delete: if isVerifiedUser() &&
           isValidId(workspaceId) &&
@@ -387,11 +1067,314 @@ service cloud.firestore {
           existing().workspaceId == workspaceId &&
           isParentWorkspaceOwner(workspaceId);
       }
+
+      // Subcollection 3: Workspace Autopilot Configuration (/workspaces/{workspaceId}/autopilot/config)
+      match /autopilot/{configId} {
+        allow get: if isVerifiedUser() &&
+          isValidId(workspaceId) &&
+          configId == 'config' &&
+          request.auth.uid == workspaceId &&
+          (resource == null || existing().ownerId == request.auth.uid) &&
+          isParentWorkspaceOwner(workspaceId);
+
+        allow list: if false;
+
+        allow create: if isVerifiedUser() &&
+          isValidId(workspaceId) &&
+          configId == 'config' &&
+          request.auth.uid == workspaceId &&
+          isValidAutopilotConfig(incoming()) &&
+          incoming().workspaceId == workspaceId &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isParentWorkspaceOwner(workspaceId);
+
+        allow update: if isValidAutopilotConfig(incoming()) &&
+          isVerifiedUser() &&
+          isValidId(workspaceId) &&
+          configId == 'config' &&
+          request.auth.uid == workspaceId &&
+          existing().ownerId == request.auth.uid &&
+          existing().workspaceId == workspaceId &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'enabled',
+            'mode',
+            'emailEnabled',
+            'smsEnabled',
+            'whatsappEnabled',
+            'autoQualifyNewLeads',
+            'autoReplyInbound',
+            'businessHoursStart',
+            'businessHoursEnd',
+            'businessDays',
+            'timezone',
+            'initialDelayMinutes',
+            'followupDelayHours',
+            'winbackDelayDays',
+            'maxFollowUpsPerLead',
+            'maxDailyMessages',
+            'requireExplicitConsent',
+            'updatedAt'
+          ]) &&
+          isParentWorkspaceOwner(workspaceId);
+
+        allow delete: if false;
+      }
+
+      // Subcollection 4: Scheduled & Pending-Approval Follow-Up Jobs
+      match /followupJobs/{jobId} {
+        allow get: if isVerifiedUser() &&
+          isValidId(workspaceId) &&
+          isValidId(jobId) &&
+          request.auth.uid == workspaceId &&
+          existing().ownerId == request.auth.uid &&
+          existing().workspaceId == workspaceId &&
+          isParentWorkspaceOwner(workspaceId);
+
+        allow list: if isVerifiedUser() &&
+          request.auth.uid == workspaceId &&
+          existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedUser() &&
+          isValidId(workspaceId) &&
+          isValidId(jobId) &&
+          request.auth.uid == workspaceId &&
+          isValidFollowUpJob(incoming()) &&
+          incoming().id == jobId &&
+          incoming().workspaceId == workspaceId &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/workspaces/$(workspaceId)/leads/$(incoming().leadId)) &&
+          isParentWorkspaceOwner(workspaceId);
+
+        allow update: if isValidFollowUpJob(incoming()) &&
+          isVerifiedUser() &&
+          isValidId(workspaceId) &&
+          isValidId(jobId) &&
+          request.auth.uid == workspaceId &&
+          existing().ownerId == request.auth.uid &&
+          existing().workspaceId == workspaceId &&
+          incoming().id == existing().id &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().leadId == existing().leadId &&
+          incoming().idempotencyKey == existing().idempotencyKey &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          // Pillar 4.6: Terminal State Locking — completed and canceled jobs cannot be resurrected
+          !(existing().status in ['completed', 'canceled']) &&
+          (
+            // Action 1: Claim, Execute, Retry, Complete, Cancel, or Edit Approval Draft
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'channel',
+              'status',
+              'scheduledFor',
+              'lockedBy',
+              'lockedUntil',
+              'attempts',
+              'lastError',
+              'draftSubject',
+              'draftMessage',
+              'language',
+              'updatedAt'
+            ])
+          ) &&
+          isParentWorkspaceOwner(workspaceId);
+
+        allow delete: if false;
+      }
+
+      // Subcollection 5: Outbound & Inbound Messages
+      match /messages/{messageId} {
+        allow get: if isVerifiedUser() &&
+          isValidId(workspaceId) &&
+          isValidId(messageId) &&
+          request.auth.uid == workspaceId &&
+          existing().ownerId == request.auth.uid &&
+          existing().workspaceId == workspaceId &&
+          isParentWorkspaceOwner(workspaceId);
+
+        allow list: if isVerifiedUser() &&
+          request.auth.uid == workspaceId &&
+          existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedUser() &&
+          isValidId(workspaceId) &&
+          isValidId(messageId) &&
+          request.auth.uid == workspaceId &&
+          isValidAutopilotMessage(incoming()) &&
+          incoming().id == messageId &&
+          incoming().workspaceId == workspaceId &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/workspaces/$(workspaceId)/leads/$(incoming().leadId)) &&
+          isParentWorkspaceOwner(workspaceId);
+
+        allow update: if isValidAutopilotMessage(incoming()) &&
+          isVerifiedUser() &&
+          isValidId(workspaceId) &&
+          isValidId(messageId) &&
+          request.auth.uid == workspaceId &&
+          existing().ownerId == request.auth.uid &&
+          existing().workspaceId == workspaceId &&
+          incoming().id == existing().id &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().leadId == existing().leadId &&
+          incoming().direction == existing().direction &&
+          incoming().channel == existing().channel &&
+          incoming().idempotencyKey == existing().idempotencyKey &&
+          incoming().isSimulated == existing().isSimulated &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          // Terminal State Locking: failed messages remain immutable historical records
+          existing().status != 'failed' &&
+          (
+            // Action: Update Delivery / Reply Status
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'provider',
+              'providerMessageId',
+              'fromAddress',
+              'status',
+              'errorCode',
+              'errorMessage',
+              'sentAt',
+              'deliveredAt',
+              'repliedAt',
+              'updatedAt'
+            ])
+          ) &&
+          isParentWorkspaceOwner(workspaceId);
+
+        allow delete: if false;
+      }
+
+      // Subcollection 6: Customer Appointments
+      match /appointments/{appointmentId} {
+        allow get: if isVerifiedUser() &&
+          isValidId(workspaceId) &&
+          isValidId(appointmentId) &&
+          request.auth.uid == workspaceId &&
+          existing().ownerId == request.auth.uid &&
+          existing().workspaceId == workspaceId &&
+          isParentWorkspaceOwner(workspaceId);
+
+        allow list: if isVerifiedUser() &&
+          request.auth.uid == workspaceId &&
+          existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedUser() &&
+          isValidId(workspaceId) &&
+          isValidId(appointmentId) &&
+          request.auth.uid == workspaceId &&
+          isValidAppointment(incoming()) &&
+          incoming().id == appointmentId &&
+          incoming().workspaceId == workspaceId &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/workspaces/$(workspaceId)/leads/$(incoming().leadId)) &&
+          isParentWorkspaceOwner(workspaceId);
+
+        allow update: if isValidAppointment(incoming()) &&
+          isVerifiedUser() &&
+          isValidId(workspaceId) &&
+          isValidId(appointmentId) &&
+          request.auth.uid == workspaceId &&
+          existing().ownerId == request.auth.uid &&
+          existing().workspaceId == workspaceId &&
+          incoming().id == existing().id &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().leadId == existing().leadId &&
+          incoming().source == existing().source &&
+          incoming().isSimulated == existing().isSimulated &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          // Terminal State Locking: canceled appointments cannot be reactivated in place
+          existing().status != 'canceled' &&
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'serviceName',
+              'scheduledStart',
+              'scheduledEnd',
+              'timezone',
+              'status',
+              'notes',
+              'bookingUrl',
+              'estimatedValue',
+              'updatedAt'
+            ])
+          ) &&
+          isParentWorkspaceOwner(workspaceId);
+
+        allow delete: if false;
+      }
+
+      // Subcollection 7: Immutable Activity & Audit Logs
+      match /activityLogs/{logId} {
+        allow get: if isVerifiedUser() &&
+          isValidId(workspaceId) &&
+          isValidId(logId) &&
+          request.auth.uid == workspaceId &&
+          existing().ownerId == request.auth.uid &&
+          existing().workspaceId == workspaceId &&
+          isParentWorkspaceOwner(workspaceId);
+
+        allow list: if isVerifiedUser() &&
+          request.auth.uid == workspaceId &&
+          existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedUser() &&
+          isValidId(workspaceId) &&
+          isValidId(logId) &&
+          request.auth.uid == workspaceId &&
+          isValidActivityLog(incoming()) &&
+          incoming().id == logId &&
+          incoming().workspaceId == workspaceId &&
+          incoming().createdAt == request.time &&
+          isParentWorkspaceOwner(workspaceId);
+
+        allow update: if false;
+        allow delete: if false;
+      }
+
+      // Subcollection 8: Write-Once Idempotency Locks
+      match /idempotencyLocks/{lockId} {
+        allow get: if isVerifiedUser() &&
+          isValidId(workspaceId) &&
+          isValidId(lockId) &&
+          request.auth.uid == workspaceId &&
+          (resource == null || existing().ownerId == request.auth.uid) &&
+          isParentWorkspaceOwner(workspaceId);
+
+        allow list: if false;
+
+        allow create: if isVerifiedUser() &&
+          isValidId(workspaceId) &&
+          isValidId(lockId) &&
+          request.auth.uid == workspaceId &&
+          isValidIdempotencyLock(incoming()) &&
+          incoming().id == lockId &&
+          incoming().workspaceId == workspaceId &&
+          incoming().createdAt == request.time &&
+          isParentWorkspaceOwner(workspaceId);
+
+        allow update: if false;
+        allow delete: if false;
+      }
     }
 
-    // Collection 3: Public & Authenticated Customer Support Requests
+    // Collection 9: Server-Only Webhook Replay-Protection Ledger (Admin SDK only)
+    match /webhookEvents/{eventId} {
+      allow read, write: if false;
+    }
+
+    // Collection 10: Public & Authenticated Customer Support Requests
     match /supportRequests/{requestId} {
-      // Strictly isolate PII: only the verified bootstrapped admin or verified ticket owner may read a single ticket
       allow get: if isValidId(requestId) && (
         isBootstrappedAdmin() ||
         (
@@ -401,17 +1384,14 @@ service cloud.firestore {
         )
       );
 
-      // Never allow client enumeration of support requests
       allow list: if false;
 
-      // Allow validated ticket creation for both logged-out visitors and signed-in users
       allow create: if isValidId(requestId) &&
         isValidSupportRequest(incoming()) &&
         incoming().id == requestId &&
         incoming().status == 'open' &&
         incoming().createdAt == request.time;
 
-      // Support tickets are write-once from the client after submission
       allow update: if false;
       allow delete: if false;
     }

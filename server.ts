@@ -6,31 +6,43 @@ import path from "path";
 import { fileURLToPath } from "url";
 import { GoogleGenAI, Type } from "@google/genai";
 import { createRemoteJWKSet, jwtVerify } from "jose";
-import { cert, getApps, initializeApp } from "firebase-admin/app";
-import { getFirestore } from "firebase-admin/firestore";
-
-const serviceAccountJson = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
-
-if (!serviceAccountJson) {
-  throw new Error("FIREBASE_SERVICE_ACCOUNT_JSON is missing");
-}
-
-const serviceAccount = JSON.parse(serviceAccountJson);
-
-const firebaseAdminApp =
-  getApps().length > 0
-    ? getApps()[0]
-    : initializeApp({
-        credential: cert(serviceAccount),
-      });
-
-const adminDb = getFirestore(
-  firebaseAdminApp,
-  "ai-studio-revenuepilotai-3941209c-0b2c-4236-87e7-26bc46752135"
-);
+import {
+  NAMED_FIRESTORE_DATABASE_ID,
+  classifyAdminFirestoreError,
+  getAdminFirestoreSingleton,
+  getWorkspaceFirestoreScope,
+} from "./src/server/firebaseAdmin";
+import {
+  approveAndSendFollowUpJob,
+  cancelFollowUpJobByOwner,
+  createManualAppointmentForLead,
+  getAutopilotSystemStatus,
+  handleResendWebhook,
+  handleTwilioInboundWebhook,
+  handleTwilioStatusWebhook,
+  processLeadAutomatically,
+  runGlobalAutopilotSweep,
+  runWorkspaceAutopilotTick,
+  saveWorkspaceAutopilotConfig,
+  sendDirectProviderMessage,
+  startAutopilotScheduler,
+  stopAutopilotScheduler,
+  updateWorkspaceAppointmentStatus,
+} from "./src/server/autopilotEngine";
+import type { WorkspaceAuthContext } from "./src/server/autopilotStore";
+import {
+  verifyCronSecretHeader,
+  verifyResendWebhookSignature,
+  verifyTwilioSignature,
+} from "./src/server/webhookSecurity";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+const IS_COMPILED_SERVER = path.extname(__filename) === ".js";
+
+if (!process.env.NODE_ENV && IS_COMPILED_SERVER) {
+  process.env.NODE_ENV = "production";
+}
 
 const firebaseConfig = JSON.parse(
   fs.readFileSync(
@@ -42,21 +54,329 @@ const firebaseConfig = JSON.parse(
 const MODEL_NAME = "gemini-3.1-flash-lite";
 const AI_REQUEST_TIMEOUT_MS = 20000;
 const FIREBASE_PROJECT_ID = firebaseConfig.projectId;
-
-// Escape special characters before inserting text into a regular expression.
-function escapeRegExp(value: string): string {
-  return [...value]
-    .map((char) =>
-      "\\^$.*+?()[]{}|".includes(char) ? "\\" + char : char
-    )
-    .join("");
-}
+const STUDIO_DAILY_AI_LIMIT = 10;
 
 const FIREBASE_JWKS = createRemoteJWKSet(
   new URL(
     "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com"
   )
 );
+
+interface VerifiedAuthUser {
+  uid: string;
+  emailVerified: true;
+}
+
+interface RawBodyRequest extends Request {
+  rawBody?: string;
+}
+
+const DEFAULT_WORKSPACE_COUNTRY = "United States";
+
+function getVerifiedAuthUser(res: Response): VerifiedAuthUser {
+  const authUser = res.locals.authUser as VerifiedAuthUser | undefined;
+
+  if (
+    !authUser ||
+    typeof authUser.uid !== "string" ||
+    !authUser.uid.trim()
+  ) {
+    throw new Error("UNVERIFIED_UID: Missing verified request user context.");
+  }
+
+  return authUser;
+}
+
+function getWorkspaceAuthContext(res: Response): WorkspaceAuthContext {
+  const authUser = getVerifiedAuthUser(res);
+
+  const idToken =
+    typeof res.locals.idToken === "string" && res.locals.idToken.trim()
+      ? res.locals.idToken.trim()
+      : undefined;
+
+  return { uid: authUser.uid, idToken };
+}
+
+/**
+ * Reserves one AI request for the authenticated Firebase UID.
+ *
+ * Each UTC date has its own quota document:
+ * workspaces/{uid}/studioAiQuotas/{YYYY-MM-DD}
+ *
+ * Firestore transaction ensures simultaneous requests cannot exceed the limit.
+ * A reserved request is not refunded if Gemini later fails.
+ */
+async function reserveDailyAiQuota(
+  uid: string
+): Promise<{ allowed: boolean; used: number; remaining: number; date: string }> {
+  const db = getAdminFirestoreSingleton();
+  const date = new Date().toISOString().slice(0, 10);
+
+  const quotaRef = db
+    .collection("workspaces")
+    .doc(uid)
+    .collection("studioAiQuotas")
+    .doc(date);
+
+  return db.runTransaction(async (transaction) => {
+    const snapshot = await transaction.get(quotaRef);
+
+    const currentData = snapshot.exists
+      ? (snapshot.data() as { requestCount?: unknown } | undefined)
+      : undefined;
+
+    const currentCount =
+      typeof currentData?.requestCount === "number" &&
+      Number.isFinite(currentData.requestCount) &&
+      currentData.requestCount >= 0
+        ? Math.floor(currentData.requestCount)
+        : 0;
+
+    if (currentCount >= STUDIO_DAILY_AI_LIMIT) {
+      return {
+        allowed: false,
+        used: currentCount,
+        remaining: 0,
+        date,
+      };
+    }
+
+    const nextCount = currentCount + 1;
+
+    transaction.set(
+      quotaRef,
+      {
+        uid,
+        date,
+        requestCount: nextCount,
+        dailyLimit: STUDIO_DAILY_AI_LIMIT,
+        updatedAt: new Date().toISOString(),
+        ...(snapshot.exists
+          ? {}
+          : { createdAt: new Date().toISOString() }),
+      },
+      { merge: true }
+    );
+
+    return {
+      allowed: true,
+      used: nextCount,
+      remaining: Math.max(0, STUDIO_DAILY_AI_LIMIT - nextCount),
+      date,
+    };
+  });
+}
+
+async function requireDailyAiQuota(
+  _req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const authUser = getVerifiedAuthUser(res);
+    const quota = await reserveDailyAiQuota(authUser.uid);
+
+    res.locals.aiQuota = quota;
+
+    if (!quota.allowed) {
+      res.status(429).json({
+        error: "Daily AI request limit reached. Try again after 00:00 UTC.",
+        code: "DAILY_AI_LIMIT_REACHED",
+        limit: STUDIO_DAILY_AI_LIMIT,
+        used: quota.used,
+        remaining: 0,
+        resetsAt: `${quota.date}T00:00:00.000Z`,
+      });
+      return;
+    }
+
+    res.setHeader("X-AI-Daily-Limit", String(STUDIO_DAILY_AI_LIMIT));
+    res.setHeader("X-AI-Daily-Used", String(quota.used));
+    res.setHeader("X-AI-Daily-Remaining", String(quota.remaining));
+
+    next();
+  } catch (err) {
+    const classified = classifyAdminFirestoreError(err);
+
+    console.error(
+      "[RevenuePilot AI Daily Quota Error]:",
+      classified.code,
+      err instanceof Error ? err.message : String(err)
+    );
+
+    res.status(503).json({
+      error:
+        "AI usage limit could not be verified right now. Please try again shortly.",
+      code: "AI_QUOTA_CHECK_FAILED",
+    });
+  }
+}
+
+function buildWebhookCandidateUrls(req: Request): string[] {
+  const candidates: string[] = [];
+
+  const configuredBase = (process.env.PUBLIC_WEBHOOK_BASE_URL || "")
+    .trim()
+    .replace(/\/+$/, "");
+
+  if (
+    configuredBase &&
+    !configuredBase.startsWith("MY_") &&
+    !configuredBase.startsWith("YOUR_")
+  ) {
+    candidates.push(`${configuredBase}${req.originalUrl}`);
+  }
+
+  const forwardedHost = String(
+    req.headers["x-forwarded-host"] || req.headers.host || ""
+  )
+    .split(",")[0]
+    .trim();
+
+  const forwardedProto = String(
+    req.headers["x-forwarded-proto"] || req.protocol || "https"
+  )
+    .split(",")[0]
+    .trim();
+
+  if (forwardedHost) {
+    candidates.push(`https://${forwardedHost}${req.originalUrl}`);
+    candidates.push(`${forwardedProto}://${forwardedHost}${req.originalUrl}`);
+  }
+
+  return Array.from(new Set(candidates));
+}
+
+function hasForbiddenClientUidOverride(req: Request): boolean {
+  if (
+    req.query.uid !== undefined ||
+    req.query.workspaceId !== undefined ||
+    req.headers["x-workspace-id"] !== undefined ||
+    req.headers["x-user-id"] !== undefined
+  ) {
+    return true;
+  }
+
+  if (req.body && typeof req.body === "object" && !Array.isArray(req.body)) {
+    const bodyObj = req.body as Record<string, unknown>;
+
+    if (
+      bodyObj.uid !== undefined ||
+      bodyObj.workspaceId !== undefined ||
+      bodyObj.ownerId !== undefined
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+function formatAutopilotApiError(err: unknown): {
+  status: number;
+  code: string;
+  message: string;
+} {
+  const raw = err instanceof Error ? err.message : String(err);
+
+  console.error("[RevenuePilot Autopilot API Error]:", raw);
+
+  if (
+    raw.includes("LEAD_NOT_FOUND") ||
+    raw.includes("JOB_NOT_FOUND") ||
+    raw.includes("APPOINTMENT_NOT_FOUND")
+  ) {
+    return {
+      status: 404,
+      code: "NOT_FOUND",
+      message: raw.replace(/^[A-Z_]+:\s*/, ""),
+    };
+  }
+
+  if (raw.includes("LEAD_OPTED_OUT")) {
+    return {
+      status: 409,
+      code: "LEAD_OPTED_OUT",
+      message:
+        "Cannot message this customer because they are marked Do Not Contact.",
+    };
+  }
+
+  if (raw.includes("CONSENT_REQUIRED")) {
+    return {
+      status: 409,
+      code: "CONSENT_REQUIRED",
+      message:
+        "Workspace settings require explicit SMS/WhatsApp consent checked on this lead before sending.",
+    };
+  }
+
+  if (
+    raw.includes("JOB_ALREADY_FINALIZED") ||
+    raw.includes("JOB_CLAIM_CONFLICT")
+  ) {
+    return {
+      status: 409,
+      code: "JOB_STATE_CONFLICT",
+      message: raw.replace(/^[A-Z_]+:\s*/, ""),
+    };
+  }
+
+  if (raw.includes("EMPTY_MESSAGE_BODY") || raw.includes("INVALID_")) {
+    return {
+      status: 400,
+      code: "INVALID_REQUEST",
+      message: raw.replace(/^[A-Z_]+:\s*/, ""),
+    };
+  }
+
+  if (raw.includes("UNVERIFIED_UID") || raw.includes("PERMISSION_DENIED")) {
+    return {
+      status: 401,
+      code: "UNAUTHORIZED",
+      message: "Verified workspace authentication is required.",
+    };
+  }
+
+  return {
+    status: 500,
+    code: "AUTOPILOT_SERVER_ERROR",
+    message:
+      "Autopilot encountered a server error while processing your request. Please try again.",
+  };
+}
+
+async function resolveWorkspaceCountry(
+  res: Response,
+  clientCountry: unknown
+): Promise<string> {
+  try {
+    const authUser = getVerifiedAuthUser(res);
+
+    const profile = await getWorkspaceFirestoreScope(
+      authUser.uid
+    ).getWorkspaceProfile();
+
+    const verifiedCountry =
+      typeof profile?.country === "string" ? profile.country.trim() : "";
+
+    if (verifiedCountry) {
+      return verifiedCountry.slice(0, 80);
+    }
+  } catch {
+    // Fall back safely when workspace profile is not yet created or Admin credentials are absent in local tests.
+  }
+
+  const fallbackClientCountry =
+    typeof clientCountry === "string" ? clientCountry.trim() : "";
+
+  if (fallbackClientCountry) {
+    return fallbackClientCountry.slice(0, 80);
+  }
+
+  return DEFAULT_WORKSPACE_COUNTRY;
+}
 
 async function requireFirebaseAuth(
   req: Request,
@@ -103,7 +423,12 @@ async function requireFirebaseAuth(
       return;
     }
 
-    (req as Request & { userId: string }).userId = payload.sub;
+    res.locals.authUser = {
+      uid: payload.sub.trim(),
+      emailVerified: true,
+    } satisfies VerifiedAuthUser;
+
+    res.locals.idToken = idToken;
 
     next();
   } catch {
@@ -206,10 +531,7 @@ async function callWithRetry<T>(
 
 // Note: Avoid HTTP 403, 502, 503, and 504 because the container Nginx proxy
 // has `proxy_intercept_errors on` for those codes and replaces JSON bodies with HTML.
-function formatApiError(err: unknown): {
-  status: number;
-  message: string;
-} {
+function formatApiError(err: unknown): { status: number; message: string } {
   const errName = err instanceof Error ? err.name : "";
   const raw = err instanceof Error ? err.message : String(err);
 
@@ -347,30 +669,20 @@ function validateDailyBriefing(
 async function startServer() {
   const app = express();
 
-  app.post("/api/cron/process", async (req: Request, res: Response) => {
-    const expectedSecret = process.env.AUTOPILOT_CRON_SECRET;
-    const receivedSecret = req.headers["x-cron-secret"];
-
-    if (!expectedSecret || receivedSecret !== expectedSecret) {
-      res.status(401).json({ success: false, error: "Unauthorized" });
-      return;
-    }
-
-    res.json({
-      success: true,
-      message: "Secure cron endpoint connected. No tasks processed yet.",
-    });
-  });
-
-  app.use(express.json({ limit: "1mb" }));
+  app.use(
+    express.json({
+      limit: "1mb",
+      verify: (req, _res, buf) => {
+        (req as RawBodyRequest).rawBody = buf.toString("utf8");
+      },
+    })
+  );
 
   app.get("/api/health", (_req: Request, res: Response) => {
     res.json({ status: "ok" });
   });
 
   // Public read-only Paddle client checkout config.
-  // Never exposes secret pdl_ API keys or GEMINI_API_KEY.
-  // Preserved unchanged.
   app.get("/api/billing/config", (_req: Request, res: Response) => {
     const rawToken = (
       process.env.VITE_PADDLE_CLIENT_TOKEN ||
@@ -396,9 +708,7 @@ async function startServer() {
     const numericSeller = Number(rawSellerId);
 
     const sellerId =
-      rawSellerId &&
-      Number.isInteger(numericSeller) &&
-      numericSeller > 0
+      rawSellerId && Number.isInteger(numericSeller) && numericSeller > 0
         ? numericSeller
         : null;
 
@@ -442,229 +752,65 @@ async function startServer() {
       monthlyPriceId: monthlyPriceId.startsWith("MY_")
         ? ""
         : monthlyPriceId,
-      annualPriceId: annualPriceId.startsWith("MY_")
-        ? ""
-        : annualPriceId,
+      annualPriceId: annualPriceId.startsWith("MY_") ? "" : annualPriceId,
     });
   });
 
-  // Require a valid, verified Firebase ID token for all server-side AI endpoints.
-  app.use("/api/ai", requireFirebaseAuth);
+  // Require verified Firebase authentication for workspace routes.
+  app.use("/api/workspace", requireFirebaseAuth);
 
-  // Create an automation task (does not send messages).
-  app.post(
-    "/api/ai/automation-tasks",
-    async (req: Request, res: Response) => {
-      let taskRef: FirebaseFirestore.DocumentReference | null = null;
-
-      try {
-        const userId = (req as Request & { userId: string }).userId;
-
-        const {
-          leadId,
-          channel,
-          type,
-          scheduledAt,
-          message,
-          subject,
-        } = req.body ?? {};
-
-        if (
-          typeof leadId !== "string" ||
-          !leadId.trim() ||
-          !["email", "whatsapp"].includes(channel) ||
-          !["instant_reply", "follow_up"].includes(type) ||
-          typeof scheduledAt !== "string" ||
-          !Number.isFinite(Date.parse(scheduledAt)) ||
-          Date.parse(scheduledAt) <= Date.now() ||
-          typeof message !== "string" ||
-          !message.trim() ||
-          message.length > 10000 ||
-          (subject !== undefined &&
-            (typeof subject !== "string" || subject.length > 300))
-        ) {
-          res.status(400).json({
-            success: false,
-            error: "Invalid task details or message content.",
-          });
-          return;
-        }
-
-        const supabaseUrl = process.env.SUPABASE_URL;
-        const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-        if (!supabaseUrl || !supabaseKey) {
-          res.status(503).json({
-            success: false,
-            error: "Supabase server configuration is missing.",
-          });
-          return;
-        }
-
-        const workspaceRef = adminDb
-          .collection("workspaces")
-          .doc(userId);
-
-        const leadRef = workspaceRef
-          .collection("leads")
-          .doc(leadId.trim());
-
-        const leadSnapshot = await leadRef.get();
-
-        if (!leadSnapshot.exists) {
-          res.status(404).json({
-            success: false,
-            error: "Lead not found in your workspace.",
-          });
-          return;
-        }
-
-        const lead = leadSnapshot.data() ?? {};
-
-        const recipient =
-          channel === "email"
-            ? lead.email
-            : lead.phone;
-
-        if (
-          typeof recipient !== "string" ||
-          !recipient.trim()
-        ) {
-          res.status(400).json({
-            success: false,
-            error:
-              channel === "email"
-                ? "This lead has no email address."
-                : "This lead has no phone number.",
-          });
-          return;
-        }
-
-        const scheduledDate = new Date(scheduledAt).toISOString();
-        const now = new Date().toISOString();
-
-        taskRef = await workspaceRef
-          .collection("automationTasks")
-          .add({
-            leadId: leadId.trim(),
-            channel,
-            type,
-            status: "scheduled",
-            scheduledAt: scheduledDate,
-            message: message.trim(),
-            subject: typeof subject === "string" ? subject.trim() : "",
-            recipient: recipient.trim(),
-            consentStatus: "pending_verification",
-            attempts: 0,
-            createdAt: now,
-            updatedAt: now,
-          });
-
-        const supabaseResponse = await fetch(
-          `${supabaseUrl.replace(/\/$/, "")}/rest/v1/autopilot_tasks`,
-          {
-            method: "POST",
-            headers: {
-              apikey: supabaseKey,
-              Authorization: `Bearer ${supabaseKey}`,
-              "Content-Type": "application/json",
-              Prefer: "return=minimal",
-            },
-            body: JSON.stringify({
-              workspace_id: userId,
-              task_type: type,
-              payload: {
-                userId,
-                leadId: leadId.trim(),
-                channel,
-                type,
-                recipient: recipient.trim(),
-                message: message.trim(),
-                subject: typeof subject === "string" ? subject.trim() : "",
-                firestoreTaskId: taskRef.id,
-                consent_status: "pending_verification",
-              },
-              status: "scheduled",
-              scheduled_at: scheduledDate,
-              idempotency_key: `${userId}:${taskRef.id}`,
-            }),
-          }
-        );
-
-        if (!supabaseResponse.ok) {
-          const details = await supabaseResponse.text();
-          console.error("Supabase task insert failed:", details);
-
-          await taskRef.update({
-            status: "failed",
-            updatedAt: new Date().toISOString(),
-          });
-
-          res.status(502).json({
-            success: false,
-            error: "Task could not be synced to the automation queue.",
-          });
-          return;
-        }
-
-        res.status(201).json({
-          success: true,
-          message: "Task saved to Firestore and Supabase queue.",
-          taskId: taskRef.id,
-        });
-      } catch (error) {
-        console.error("Automation task creation failed:", error);
-
-        if (taskRef) {
-          try {
-            await taskRef.update({
-              status: "failed",
-              updatedAt: new Date().toISOString(),
-            });
-          } catch (rollbackError) {
-            console.error("Task rollback failed:", rollbackError);
-          }
-        }
-
-        res.status(500).json({
-          success: false,
-          error: "Could not create automation task.",
-        });
-      }
-    }
-  );
-
-  // Firebase Admin workspace connection check.
   app.get(
-    "/api/ai/firebase-admin-check",
+    "/api/workspace/firestore-status",
     async (req: Request, res: Response) => {
-      try {
-        const userId = (req as Request & { userId: string }).userId;
+      if (
+        req.query.uid !== undefined ||
+        req.query.workspaceId !== undefined ||
+        req.headers["x-workspace-id"] !== undefined ||
+        req.headers["x-user-id"] !== undefined
+      ) {
+        res.status(400).json({
+          ok: false,
+          code: "CLIENT_UID_NOT_ACCEPTED",
+          error:
+            "Client-supplied UID or workspaceId parameters are forbidden; workspace scope is derived strictly from your verified authentication token.",
+        });
+        return;
+      }
 
-        const workspaceSnapshot = await adminDb
-          .collection("workspaces")
-          .doc(userId)
-          .get();
+      try {
+        const authUser = getVerifiedAuthUser(res);
+        const workspaceScope = getWorkspaceFirestoreScope(authUser.uid);
+        const check = await workspaceScope.checkWorkspaceAccess();
 
         res.json({
-          success: true,
-          message: workspaceSnapshot.exists
-            ? "Firebase Admin can access your workspace successfully."
-            : "Firebase Admin connected, but your workspace is not created yet.",
-          workspaceExists: workspaceSnapshot.exists,
+          ok: true,
+          databaseId: check.databaseId,
+          workspaceScoped: check.workspaceScoped,
+          workspaceExists: check.workspaceExists,
         });
-      } catch (error) {
-        console.error("Firebase workspace check failed:", error);
+      } catch (err) {
+        const classified = classifyAdminFirestoreError(err);
 
-        res.status(500).json({
-          success: false,
-          error: "Firebase workspace check failed.",
+        console.error(
+          "[RevenuePilot AI Admin Firestore Diagnostic]:",
+          classified.code
+        );
+
+        res.status(classified.status).json({
+          ok: false,
+          code: classified.code,
+          databaseId: NAMED_FIRESTORE_DATABASE_ID,
+          workspaceScoped: true,
+          error: classified.userMessage,
         });
       }
     }
   );
 
-  // 1. Daily Executive Business Briefing.
+  // Every AI request reserves one daily quota slot before any Gemini call.
+  app.use("/api/ai", requireFirebaseAuth, requireDailyAiQuota);
+
+  // 1. Daily Executive Business Briefing
   app.post(
     "/api/ai/daily-briefing",
     async (req: Request, res: Response) => {
@@ -672,10 +818,15 @@ async function startServer() {
         const { business, metrics, topOpportunities } = req.body ?? {};
         const ai = getAIClient();
 
+        const resolvedCountry = await resolveWorkspaceCountry(
+          res,
+          business?.country
+        );
+
         const totalLeadsCount = Number(metrics?.totalLeads ?? 0);
         const isEmptyWorkspace = totalLeadsCount === 0;
 
-        const prompt = `Analyze today's live business pipeline for "${business?.businessName || "My Business"}" (${business?.industry || "Small Service Business"} in ${business?.country || "United States"}, currency ${business?.currencyCode || "USD"} ${business?.currencySymbol || "$"}).
+        const prompt = `Analyze today's live business pipeline for "${business?.businessName || "My Business"}" (${business?.industry || "Small Service Business"} in ${resolvedCountry}, currency ${business?.currencyCode || "USD"} ${business?.currencySymbol || "$"}).
 
 Current Pipeline Snapshot:
 - Total Leads: ${totalLeadsCount}
@@ -769,55 +920,55 @@ ${
       name: "Spanish",
       nativeName: "Español",
       instructions:
-        "Write 100% of the prose in natural Spanish (Español). Preserve the customer's exact stored name, business name, sender name, and exact price verbatim.",
+        "Write 100% of the prose in natural Spanish (Español). Translate service descriptions and notes naturally into Spanish, while keeping the customer's exact stored name (exact spelling and accents—never translate, transliterate, or autocorrect it), business name, sender name, and exact price verbatim.",
     },
     french: {
       name: "French",
       nativeName: "Français",
       instructions:
-        "Write 100% of the prose in natural French (Français) with zero English sentences. Preserve the customer's exact stored name, business name, sender name, and exact price verbatim.",
+        "Write 100% of the prose in natural French (Français) with zero English sentences. Translate English service descriptions and notes naturally into French, while keeping the customer's exact stored name (exact spelling and accents), business name, sender name, and exact price verbatim.",
     },
     german: {
       name: "German",
       nativeName: "Deutsch",
       instructions:
-        "Write 100% of the prose in natural German (Deutsch). Preserve the customer's exact stored name, business name, sender name, and exact price verbatim.",
+        "Write 100% of the prose in natural German (Deutsch). Translate service descriptions and notes naturally into German, while keeping the customer's exact stored name (exact spelling and accents), business name, sender name, and exact price verbatim.",
     },
     portuguese: {
       name: "Portuguese",
       nativeName: "Português",
       instructions:
-        "Write 100% of the prose in natural Portuguese (Português). Preserve the customer's exact stored name, business name, sender name, and exact price verbatim.",
+        "Write 100% of the prose in natural Portuguese (Português). Translate service descriptions and notes naturally into Portuguese, while keeping the customer's exact stored name (exact spelling and accents), business name, sender name, and exact price verbatim.",
     },
     arabic: {
       name: "Arabic",
       nativeName: "العربية",
       instructions:
-        "Write 100% of the prose in natural Arabic using Arabic script. Keep the customer's exact stored name, business name, sender name, and exact price verbatim.",
+        "Write 100% of the prose in natural Arabic using Arabic script (العربية). Translate service descriptions and notes into Arabic, EXCEPT you MUST keep the customer's exact stored name, business name, and sender name verbatim in their exact original characters, spelling, and accents (NEVER transliterate, translate, or rewrite names into Arabic script), and keep exact currency/price figures unchanged.",
     },
     hindi: {
       name: "Hindi",
       nativeName: "हिन्दी",
       instructions:
-        "Write 100% of the prose in natural Hindi using Devanagari script. Keep the customer's exact stored name, business name, sender name, and exact price verbatim.",
+        "Write 100% of the prose in natural Hindi using Devanagari script (हिन्दी)—do NOT use Hinglish for sentences. CRITICAL NAME RULE: Keep the customer's exact stored name, business name, and sender name verbatim in their exact original characters, spelling, and accents (NEVER transliterate names into Devanagari, anglicize, or replace them), and keep exact currency/price figures unchanged.",
     },
     italian: {
       name: "Italian",
       nativeName: "Italiano",
       instructions:
-        "Write 100% of the prose in natural Italian (Italiano). Preserve the customer's exact stored name, business name, sender name, and exact price verbatim.",
+        "Write 100% of the prose in natural Italian (Italiano). Translate service descriptions and notes naturally into Italian, while keeping the customer's exact stored name (exact spelling and accents), business name, sender name, and exact price verbatim.",
     },
     japanese: {
       name: "Japanese",
       nativeName: "日本語",
       instructions:
-        "Write 100% of the prose in polite, natural Japanese using Japanese script. Keep the customer's exact stored name, business name, sender name, and exact price verbatim.",
+        "Write 100% of the prose in polite, natural Japanese (日本語, Desu/Masu form) using Japanese script (Kanji, Hiragana, Katakana). CRITICAL NAME RULE: Keep the customer's exact stored name, business name, and sender name verbatim in their exact original characters, spelling, and accents (NEVER transliterate names into Katakana or alter them), and keep exact currency/price figures unchanged.",
     },
     tagalog: {
       name: "Tagalog",
       nativeName: "Tagalog",
       instructions:
-        "Write 100% of the prose in natural, polite Tagalog / Filipino using respectful 'po/opo' phrasing. Keep the customer's exact stored name, business name, sender name, and exact price verbatim.",
+        "Write 100% of the prose in natural, polite Tagalog / Filipino (using respectful 'po/opo' phrasing) with no English sentences. Keep the customer's exact stored name (exact spelling and accents), business name, sender name, and exact price verbatim.",
     },
   };
 
@@ -857,7 +1008,7 @@ ${
         stripped !== cleanToken &&
         /^\p{Script=Latin}+$/u.test(stripped)
       ) {
-        const escaped = escapeRegExp(stripped);
+        const escaped = stripped.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
         const unaccentedRegex = new RegExp(
           `(?:^|[^\\p{Script=Latin}])${escaped}(?:$|[^\\p{Script=Latin}])`,
@@ -911,7 +1062,7 @@ ${
       if (!msg.includes(customerName)) {
         return {
           valid: false,
-          reason: `"message" must include the exact stored customer name "${customerName}" verbatim.`,
+          reason: `"message" must include the exact stored customer name "${customerName}" verbatim (exact spelling and accents—never translated, transliterated, shortened, or replaced).`,
         };
       }
 
@@ -921,7 +1072,7 @@ ${
       ) {
         return {
           valid: false,
-          reason: `"englishTranslation" must preserve the exact stored customer name "${customerName}" verbatim.`,
+          reason: `"englishTranslation" must preserve the exact stored customer name "${customerName}" verbatim (exact spelling and accents—never anglicized or replaced).`,
         };
       }
 
@@ -942,7 +1093,7 @@ ${
       if (!msg.includes(businessName)) {
         return {
           valid: false,
-          reason: `"message" must include the exact business name "${businessName}" verbatim.`,
+          reason: `"message" must include the exact business name "${businessName}" verbatim without translating or transliterating it.`,
         };
       }
 
@@ -979,11 +1130,8 @@ ${
       const trimmed = rawName?.trim();
 
       if (trimmed && trimmed.length > 1) {
-        const escaped = escapeRegExp(trimmed);
-        textToCheck = textToCheck.replace(
-          new RegExp(escaped, "gi"),
-          " "
-        );
+        const escaped = trimmed.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        textToCheck = textToCheck.replace(new RegExp(escaped, "gi"), " ");
       }
     }
 
@@ -1048,10 +1196,7 @@ ${
         [];
 
       if (jpChars.length < 10 || englishLeakWords.length >= 3) {
-        return {
-          valid: false,
-          reason: "Message is not written in Japanese.",
-        };
+        return { valid: false, reason: "Message is not written in Japanese." };
       }
 
       return { valid: true };
@@ -1097,75 +1242,72 @@ ${
     return { valid: true };
   }
 
-  // 2. Personalized Multi-Language Customer Follow-Up Generator.
-  app.post(
-    "/api/ai/followup",
-    async (req: Request, res: Response) => {
-      try {
-        const { business, lead, language, channel, goal, customNote } =
-          req.body ?? {};
+  // 2. Personalized Multi-Language Customer Follow-Up Generator
+  app.post("/api/ai/followup", async (req: Request, res: Response) => {
+    try {
+      const { business, lead, language, channel, goal, customNote } =
+        req.body ?? {};
 
-        const ai = getAIClient();
+      const ai = getAIClient();
 
-        const requestedLanguage = String(
-          language || business?.language || "English"
-        ).trim();
+      const resolvedCountry = await resolveWorkspaceCountry(
+        res,
+        business?.country
+      );
 
-        const langKey = requestedLanguage.toLowerCase();
+      const requestedLanguage = String(
+        language || business?.language || "English"
+      ).trim();
 
-        const langSpec = LANGUAGE_SPECS[langKey] || {
-          name: requestedLanguage,
-          nativeName: requestedLanguage,
-          instructions: `Write 100% of the prose in ${requestedLanguage} while keeping the customer name, business name, and exact price verbatim.`,
-        };
+      const langKey = requestedLanguage.toLowerCase();
 
-        const isEnglish = langKey === "english";
+      const langSpec = LANGUAGE_SPECS[langKey] || {
+        name: requestedLanguage,
+        nativeName: requestedLanguage,
+        instructions: `Write 100% of the prose in ${requestedLanguage} while keeping the customer name, business name, and exact price verbatim.`,
+      };
 
-        const businessName =
-          String(business?.businessName || "Our Team").trim() || "Our Team";
+      const isEnglish = langKey === "english";
 
-        const ownerName =
-          String(business?.ownerName || "Manager").trim() || "Manager";
+      const businessName =
+        String(business?.businessName || "Our Team").trim() || "Our Team";
 
-        const customerName =
-          String(lead?.name || "Valued Customer").trim() || "Valued Customer";
+      const ownerName =
+        String(business?.ownerName || "Manager").trim() || "Manager";
 
-        const currencySymbol = String(business?.currencySymbol || "$");
+      const customerName =
+        String(lead?.name || "Valued Customer").trim() || "Valued Customer";
 
-        const priceLabel = `${currencySymbol}${lead?.estimatedValue ?? 0}`;
+      const currencySymbol = String(business?.currencySymbol || "$");
+      const priceLabel = `${currencySymbol}${lead?.estimatedValue ?? 0}`;
 
-        const followUpSchema = {
-          type: Type.OBJECT,
-          properties: {
-            subject: {
-              type: Type.STRING,
-              description: `Email subject line or short message preview header written ENTIRELY in ${langSpec.name} (${langSpec.nativeName}). If mentioning the customer or business name, keep "${customerName}" and "${businessName}" verbatim as stored.`,
-            },
-            message: {
-              type: Type.STRING,
-              description: `Complete ready-to-copy customer message written in ${langSpec.name} (${langSpec.nativeName}). MUST include the exact customer name "${customerName}" and business name "${businessName}" verbatim. Never include any English verification translation inside this field.`,
-            },
-            englishTranslation: {
-              type: Type.STRING,
-              description: isEnglish
-                ? "Must be an empty string because the target language is English."
-                : `Accurate English verification translation of the ${langSpec.name} message for the business owner. MUST also preserve "${customerName}" and "${businessName}" verbatim.`,
-            },
-            whyThisWorks: {
-              type: Type.STRING,
-              description:
-                "One brief sentence in English explaining why this phrasing encourages a reply.",
-            },
+      const followUpSchema = {
+        type: Type.OBJECT,
+        properties: {
+          subject: {
+            type: Type.STRING,
+            description: `Email subject line or short message preview header written ENTIRELY in ${langSpec.name} (${langSpec.nativeName}). If mentioning the customer or business name, keep "${customerName}" and "${businessName}" verbatim as stored.`,
           },
-          required: [
-            "subject",
-            "message",
-            "englishTranslation",
-            "whyThisWorks",
-          ],
-        };
+          message: {
+            type: Type.STRING,
+            description: `Complete ready-to-copy customer message written in ${langSpec.name} (${langSpec.nativeName}). MUST include the exact customer name "${customerName}" and business name "${businessName}" verbatim (exact spelling and accents, never translated or transliterated). Never include any English verification translation inside this field.`,
+          },
+          englishTranslation: {
+            type: Type.STRING,
+            description: isEnglish
+              ? "Must be an empty string because the target language is English."
+              : `Accurate English verification translation of the ${langSpec.name} message for the business owner. MUST also preserve "${customerName}" and "${businessName}" verbatim with exact spelling and accents. Keep strictly in this field only.`,
+          },
+          whyThisWorks: {
+            type: Type.STRING,
+            description:
+              "One brief sentence in English explaining why this phrasing encourages a reply.",
+          },
+        },
+        required: ["subject", "message", "englishTranslation", "whyThisWorks"],
+      };
 
-        const buildFollowUpPrompt = (retryReason?: string) => `MANDATORY OUTPUT LANGUAGE: ${langSpec.name} (${langSpec.nativeName}).
+      const buildFollowUpPrompt = (retryReason?: string) => `MANDATORY OUTPUT LANGUAGE: ${langSpec.name} (${langSpec.nativeName}).
 ${langSpec.instructions}
 ${
   retryReason
@@ -1180,7 +1322,7 @@ Exact Factual Strings (NEVER translate, transliterate, anglicize, autocorrect, o
 
 Business & Customer Context (translate service descriptions & notes naturally into ${langSpec.name}):
 - Industry: ${business?.industry || "Service Business"}
-- Country: ${business?.country || "United Kingdom"}
+- Country: ${resolvedCountry}
 - Requested Service: ${lead?.service || "Service Inquiry"}
 - Pipeline Stage: ${lead?.stage || "Quoted"}
 - Last Contacted: ${lead?.lastContactedAt || "Recently"}
@@ -1196,109 +1338,98 @@ Message Specifications:
 
 Strict Rules:
 1. Write all sentences in "subject" and "message" 100% in ${langSpec.name} (${langSpec.nativeName}). Translate English service names and notes naturally into ${langSpec.name}.
-2. EXACT NAME & FACT PRESERVATION: Include the customer's exact stored name "${customerName}" and the business name "${businessName}" verbatim in "message" and in "englishTranslation" when non-English. Keep currency symbol "${currencySymbol}" and price "${priceLabel}" exact.
+2. EXACT NAME & FACT PRESERVATION (ALL LANGUAGES & SCRIPTS): Include the customer's exact stored name "${customerName}" and the business name "${businessName}" verbatim in "message" (and in "englishTranslation" when non-English). NEVER translate, transliterate into another script (such as Devanagari, Arabic, or Katakana), anglicize (never turn "Amélie Laurent" into "Emily Laurent"), strip accents, shorten, or autocorrect proper names. Keep currency symbol "${currencySymbol}" and price "${priceLabel}" exact.
 3. Keep WhatsApp / SMS concise (under 95 words) and conversational. For Email, write 2–3 clear paragraphs. For Call Script, write natural spoken talking points in ${langSpec.name}.
 4. Keep "englishTranslation" completely separate from "message": ${
-          isEnglish
-            ? 'set "englishTranslation" to "".'
-            : 'provide a faithful English translation of "message" inside "englishTranslation" ONLY.'
-        }`;
+        isEnglish
+          ? 'set "englishTranslation" to "".'
+          : `provide a faithful English translation of "message" inside "englishTranslation" ONLY—never inside "message", preserving "${customerName}" and "${businessName}" verbatim.`
+      }`;
 
-        const generateAttempt = async (retryReason?: string) => {
-          const response = await callWithRetry((abortSignal) =>
-            ai.models.generateContent({
-              model: MODEL_NAME,
-              contents: buildFollowUpPrompt(retryReason),
-              config: {
-                abortSignal,
-                systemInstruction: `You are a native-level multilingual customer communication writer for small service businesses. You ALWAYS write all message prose 100% in ${langSpec.name} (${langSpec.nativeName}), while strictly preserving customer names ("${customerName}"), business names ("${businessName}"), and currency/prices ("${priceLabel}") verbatim character-for-character.`,
-                responseMimeType: "application/json",
-                responseSchema: followUpSchema,
-              },
-            })
-          );
-
-          const rawParsed = parseJsonResponse<{
-            subject: string;
-            message: string;
-            englishTranslation: string;
-            whyThisWorks: string;
-          }>(response.text);
-
-          return {
-            ...rawParsed,
-            subject: restoreCurlyApostropheInExactName(
-              restoreCurlyApostropheInExactName(
-                rawParsed.subject || "",
-                customerName
-              ),
-              businessName
-            ),
-            message: restoreCurlyApostropheInExactName(
-              restoreCurlyApostropheInExactName(
-                rawParsed.message || "",
-                customerName
-              ),
-              businessName
-            ),
-            englishTranslation: restoreCurlyApostropheInExactName(
-              restoreCurlyApostropheInExactName(
-                rawParsed.englishTranslation || "",
-                customerName
-              ),
-              businessName
-            ),
-          };
-        };
-
-        const verificationFacts = {
-          customerName,
-          businessName,
-          ownerName,
-          currencySymbol,
-        };
-
-        let parsed = await generateAttempt();
-
-        let check = verifyFollowUpLanguage(
-          parsed,
-          langKey,
-          verificationFacts
+      const generateAttempt = async (retryReason?: string) => {
+        const response = await callWithRetry((abortSignal) =>
+          ai.models.generateContent({
+            model: MODEL_NAME,
+            contents: buildFollowUpPrompt(retryReason),
+            config: {
+              abortSignal,
+              systemInstruction: `You are a native-level multilingual customer communication writer for small service businesses. You ALWAYS write all message prose 100% in ${langSpec.name} (${langSpec.nativeName}), while strictly preserving customer names ("${customerName}"), business names ("${businessName}"), and currency/prices ("${priceLabel}") verbatim character-for-character (including accents) without ever translating, transliterating, or anglicizing proper names.`,
+              responseMimeType: "application/json",
+              responseSchema: followUpSchema,
+            },
+          })
         );
 
+        const rawParsed = parseJsonResponse<{
+          subject: string;
+          message: string;
+          englishTranslation: string;
+          whyThisWorks: string;
+        }>(response.text);
+
+        return {
+          ...rawParsed,
+          subject: restoreCurlyApostropheInExactName(
+            restoreCurlyApostropheInExactName(
+              rawParsed.subject || "",
+              customerName
+            ),
+            businessName
+          ),
+          message: restoreCurlyApostropheInExactName(
+            restoreCurlyApostropheInExactName(
+              rawParsed.message || "",
+              customerName
+            ),
+            businessName
+          ),
+          englishTranslation: restoreCurlyApostropheInExactName(
+            restoreCurlyApostropheInExactName(
+              rawParsed.englishTranslation || "",
+              customerName
+            ),
+            businessName
+          ),
+        };
+      };
+
+      const verificationFacts = {
+        customerName,
+        businessName,
+        ownerName,
+        currencySymbol,
+      };
+
+      let parsed = await generateAttempt();
+      let check = verifyFollowUpLanguage(parsed, langKey, verificationFacts);
+
+      if (!check.valid) {
+        console.warn(
+          `[RevenuePilot AI] Verification failed for ${langSpec.name}: ${check.reason}. Running corrective pass...`
+        );
+
+        parsed = await generateAttempt(check.reason);
+        check = verifyFollowUpLanguage(parsed, langKey, verificationFacts);
+
         if (!check.valid) {
-          console.warn(
-            `[RevenuePilot AI] Verification failed for ${langSpec.name}: ${check.reason}. Running corrective pass...`
+          throw new Error(
+            `LANGUAGE_VERIFICATION_FAILED: Generated draft did not pass ${langSpec.name} verification (${check.reason}).`
           );
-
-          parsed = await generateAttempt(check.reason);
-
-          check = verifyFollowUpLanguage(
-            parsed,
-            langKey,
-            verificationFacts
-          );
-
-          if (!check.valid) {
-            throw new Error(
-              `LANGUAGE_VERIFICATION_FAILED: Generated draft did not pass ${langSpec.name} verification (${check.reason}).`
-            );
-          }
         }
-
-        if (isEnglish) {
-          parsed.englishTranslation = "";
-        }
-
-        res.json(parsed);
-      } catch (err) {
-        const formatted = formatApiError(err);
-        res.status(formatted.status).json({ error: formatted.message });
       }
-    }
-  );
 
-  // 3. AI Deep Scan for Revenue Recovery Opportunities.
+      if (isEnglish) {
+        parsed.englishTranslation = "";
+      }
+
+      res.json(parsed);
+    } catch (err) {
+      const formatted = formatApiError(err);
+      res.status(formatted.status).json({ error: formatted.message });
+    }
+  });
+
+  // 3. AI Deep Scan for Revenue Recovery Opportunities
   app.post(
     "/api/ai/opportunities",
     async (req: Request, res: Response) => {
@@ -1365,15 +1496,13 @@ For each opportunity (matched by leadId), craft a sharp, customer-specific recov
     }
   );
 
-  // 4. AI Business Advisor (Playbooks & Custom Operational Q&A).
-  app.post(
-    "/api/ai/advisor",
-    async (req: Request, res: Response) => {
-      try {
-        const { business, metrics, stageCounts, question } = req.body ?? {};
-        const ai = getAIClient();
+  // 4. AI Business Advisor
+  app.post("/api/ai/advisor", async (req: Request, res: Response) => {
+    try {
+      const { business, metrics, stageCounts, question } = req.body ?? {};
+      const ai = getAIClient();
 
-        const prompt = `Business Profile:
+      const prompt = `Business Profile:
 - Name: ${business?.businessName}
 - Industry: ${business?.industry}
 - Country: ${business?.country}
@@ -1391,71 +1520,541 @@ Live Funnel Metrics:
 
 ${
   question
-    ? `Specific Owner Question: "${question}"\nAnswer this question directly while grounding your recommendations in their exact business numbers and industry (${business?.industry})`
+    ? `Specific Owner Question: "${question}"\nAnswer this question directly while grounding your recommendations in their exact business numbers and industry (${business?.industry}).`
     : `Provide 4 high-impact conversion and daily operations improvements tailored specifically to ${business?.industry} businesses with this exact funnel profile.`
 }
 
 Write your response in ${business?.language || "English"}.`;
 
-        const response = await callWithRetry((abortSignal) =>
-          ai.models.generateContent({
-            model: MODEL_NAME,
-            contents: prompt,
-            config: {
-              abortSignal,
-              systemInstruction:
-                "You are RevenuePilot AI Business Advisor, an experienced small service business growth and operations consultant. Give concrete, practical, measurable advice—never vague platitudes.",
-              responseMimeType: "application/json",
-              responseSchema: {
-                type: Type.OBJECT,
-                properties: {
-                  advisorSummary: {
-                    type: Type.STRING,
-                    description:
-                      "Direct, thoughtful response or diagnosis (2-3 sentences) addressing their business or question.",
-                  },
-                  recommendations: {
-                    type: Type.ARRAY,
-                    items: {
-                      type: Type.OBJECT,
-                      properties: {
-                        category: {
-                          type: Type.STRING,
-                          description:
-                            "Area such as Quote Conversion, Speed-to-Lead, Recurring Retention, or Daily Operations",
-                        },
-                        title: { type: Type.STRING },
-                        mechanism: {
-                          type: Type.STRING,
-                          description:
-                            "Exact step-by-step operational change the owner or team can apply today.",
-                        },
-                        expectedImpact: {
-                          type: Type.STRING,
-                          description:
-                            "Concrete expected benefit with realistic numbers or time saved.",
-                        },
+      const response = await callWithRetry((abortSignal) =>
+        ai.models.generateContent({
+          model: MODEL_NAME,
+          contents: prompt,
+          config: {
+            abortSignal,
+            systemInstruction:
+              "You are RevenuePilot AI Business Advisor, an experienced small service business growth and operations consultant. Give concrete, practical, measurable advice—never vague platitudes.",
+            responseMimeType: "application/json",
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                advisorSummary: {
+                  type: Type.STRING,
+                  description:
+                    "Direct, thoughtful response or diagnosis (2-3 sentences) addressing their business or question.",
+                },
+                recommendations: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      category: {
+                        type: Type.STRING,
+                        description:
+                          "Area such as Quote Conversion, Speed-to-Lead, Recurring Retention, or Daily Operations",
                       },
-                      required: [
-                        "category",
-                        "title",
-                        "mechanism",
-                        "expectedImpact",
-                      ],
+                      title: { type: Type.STRING },
+                      mechanism: {
+                        type: Type.STRING,
+                        description:
+                          "Exact step-by-step operational change the owner or team can apply today.",
+                      },
+                      expectedImpact: {
+                        type: Type.STRING,
+                        description:
+                          "Concrete expected benefit with realistic numbers or time saved.",
+                      },
                     },
+                    required: [
+                      "category",
+                      "title",
+                      "mechanism",
+                      "expectedImpact",
+                    ],
                   },
                 },
-                required: ["advisorSummary", "recommendations"],
               },
+              required: ["advisorSummary", "recommendations"],
             },
-          })
+          },
+        })
+      );
+
+      const parsed = parseJsonResponse(response.text);
+      res.json(parsed);
+    } catch (err) {
+      const formatted = formatApiError(err);
+      res.status(formatted.status).json({ error: formatted.message });
+    }
+  });
+
+  // --- Phase 2: Signed Provider Webhooks & Cron Scheduler Trigger ---
+
+  const twilioWebhookParser = express.urlencoded({
+    extended: false,
+    limit: "256kb",
+  });
+
+  app.post(
+    "/api/webhooks/twilio",
+    twilioWebhookParser,
+    async (req: Request, res: Response) => {
+      const formParams =
+        req.body && typeof req.body === "object"
+          ? (req.body as Record<string, unknown>)
+          : {};
+
+      const sigHeader =
+        typeof req.headers["x-twilio-signature"] === "string"
+          ? req.headers["x-twilio-signature"]
+          : undefined;
+
+      const sigCheck = verifyTwilioSignature({
+        signatureHeader: sigHeader,
+        candidateUrls: buildWebhookCandidateUrls(req),
+        params: formParams,
+      });
+
+      if (!sigCheck.valid) {
+        res.status(401).json({
+          ok: false,
+          code: sigCheck.reason || "INVALID_TWILIO_SIGNATURE",
+          error: "Twilio webhook signature verification failed.",
+        });
+        return;
+      }
+
+      try {
+        const result = await handleTwilioInboundWebhook(formParams);
+        res.setHeader("X-Autopilot-Action", result.action);
+
+        const accept = String(req.headers.accept || "");
+
+        if (accept.includes("application/json")) {
+          res.status(200).json({ ok: true, ...result });
+          return;
+        }
+
+        res
+          .status(200)
+          .type("text/xml")
+          .send('<?xml version="1.0" encoding="UTF-8"?><Response></Response>');
+      } catch (err) {
+        console.error("[Twilio Inbound Webhook Error]:", err);
+
+        res.status(500).json({
+          ok: false,
+          error: "Failed to process Twilio inbound webhook.",
+        });
+      }
+    }
+  );
+
+  app.post(
+    "/api/webhooks/twilio/status",
+    twilioWebhookParser,
+    async (req: Request, res: Response) => {
+      const formParams =
+        req.body && typeof req.body === "object"
+          ? (req.body as Record<string, unknown>)
+          : {};
+
+      const sigHeader =
+        typeof req.headers["x-twilio-signature"] === "string"
+          ? req.headers["x-twilio-signature"]
+          : undefined;
+
+      const sigCheck = verifyTwilioSignature({
+        signatureHeader: sigHeader,
+        candidateUrls: buildWebhookCandidateUrls(req),
+        params: formParams,
+      });
+
+      if (!sigCheck.valid) {
+        res.status(401).json({
+          ok: false,
+          code: sigCheck.reason || "INVALID_TWILIO_SIGNATURE",
+          error: "Twilio status webhook signature verification failed.",
+        });
+        return;
+      }
+
+      try {
+        const result = await handleTwilioStatusWebhook(formParams);
+        res.status(200).json({ ok: true, ...result });
+      } catch (err) {
+        console.error("[Twilio Status Webhook Error]:", err);
+
+        res.status(500).json({
+          ok: false,
+          error: "Failed to process Twilio status webhook.",
+        });
+      }
+    }
+  );
+
+  app.post("/api/webhooks/resend", async (req: Request, res: Response) => {
+    const rawBody = (req as RawBodyRequest).rawBody ?? "";
+
+    const sigCheck = verifyResendWebhookSignature({
+      rawBody,
+      headers: req.headers as Record<string, string | string[] | undefined>,
+    });
+
+    if (!sigCheck.valid) {
+      res.status(401).json({
+        ok: false,
+        code: sigCheck.reason || "INVALID_RESEND_WEBHOOK_SIGNATURE",
+        error: "Resend webhook signature verification failed.",
+      });
+      return;
+    }
+
+    try {
+      const payload =
+        req.body && typeof req.body === "object"
+          ? (req.body as Record<string, unknown>)
+          : {};
+
+      const result = await handleResendWebhook(sigCheck.eventId, payload);
+      res.status(200).json({ ok: true, ...result });
+    } catch (err) {
+      console.error("[Resend Webhook Error]:", err);
+
+      res.status(500).json({
+        ok: false,
+        error: "Failed to process Resend webhook.",
+      });
+    }
+  });
+
+  app.post("/api/autopilot/cron/tick", async (req: Request, res: Response) => {
+    const headerSecret =
+      typeof req.headers["x-autopilot-cron-secret"] === "string"
+        ? req.headers["x-autopilot-cron-secret"]
+        : undefined;
+
+    const authHeader = String(req.headers.authorization || "");
+
+    const bearerSecret = authHeader.startsWith("Bearer ")
+      ? authHeader.slice("Bearer ".length).trim()
+      : undefined;
+
+    const check = verifyCronSecretHeader(headerSecret || bearerSecret);
+
+    if (!check.valid) {
+      res.status(401).json({
+        ok: false,
+        code: check.reason || "INVALID_CRON_SECRET",
+        error: "Valid AUTOPILOT_CRON_SECRET is required.",
+      });
+      return;
+    }
+
+    try {
+      const sweep = await runGlobalAutopilotSweep();
+      res.status(200).json({ ok: true, ...sweep });
+    } catch (err) {
+      console.error("[Autopilot Cron Sweep Error]:", err);
+
+      res.status(500).json({
+        ok: false,
+        error: "Failed to execute Autopilot cron sweep.",
+      });
+    }
+  });
+
+  // --- Phase 2: Authenticated Workspace Autopilot Engine Routes ---
+
+  app.use(
+    "/api/autopilot",
+    requireFirebaseAuth,
+    (req: Request, res: Response, next: NextFunction) => {
+      if (hasForbiddenClientUidOverride(req)) {
+        res.status(400).json({
+          ok: false,
+          code: "CLIENT_UID_NOT_ACCEPTED",
+          error:
+            "Client-supplied UID or workspaceId parameters are forbidden; workspace scope is derived strictly from your verified authentication token.",
+        });
+        return;
+      }
+
+      next();
+    }
+  );
+
+  app.get("/api/autopilot/status", async (_req: Request, res: Response) => {
+    try {
+      const status = await getAutopilotSystemStatus();
+      res.json(status);
+    } catch (err) {
+      const formatted = formatAutopilotApiError(err);
+
+      res.status(formatted.status).json({
+        ok: false,
+        code: formatted.code,
+        error: formatted.message,
+      });
+    }
+  });
+
+  app.post("/api/autopilot/config", async (req: Request, res: Response) => {
+    try {
+      const ctx = getWorkspaceAuthContext(res);
+      const saved = await saveWorkspaceAutopilotConfig(ctx, req.body ?? {});
+      res.json({ ok: true, config: saved });
+    } catch (err) {
+      const formatted = formatAutopilotApiError(err);
+
+      res.status(formatted.status).json({
+        ok: false,
+        code: formatted.code,
+        error: formatted.message,
+      });
+    }
+  });
+
+  app.post(
+    "/api/autopilot/leads/:leadId/process",
+    async (req: Request, res: Response) => {
+      try {
+        const ctx = getWorkspaceAuthContext(res);
+        const leadId = String(req.params.leadId || "").trim();
+
+        const result = await processLeadAutomatically(ctx, leadId, {
+          forceRequalify: Boolean(req.body?.forceRequalify),
+          skipSchedule: Boolean(req.body?.skipSchedule),
+        });
+
+        res.json({ ok: true, ...result });
+      } catch (err) {
+        const formatted = formatAutopilotApiError(err);
+
+        res.status(formatted.status).json({
+          ok: false,
+          code: formatted.code,
+          error: formatted.message,
+        });
+      }
+    }
+  );
+
+  app.post("/api/autopilot/run-now", async (req: Request, res: Response) => {
+    try {
+      const ctx = getWorkspaceAuthContext(res);
+
+      const summary = await runWorkspaceAutopilotTick(ctx, {
+        qualifyUnprocessed: Boolean(req.body?.qualifyUnprocessed ?? true),
+        forceScheduleSync: true,
+      });
+
+      res.json({ ok: true, ...summary });
+    } catch (err) {
+      const formatted = formatAutopilotApiError(err);
+
+      res.status(formatted.status).json({
+        ok: false,
+        code: formatted.code,
+        error: formatted.message,
+      });
+    }
+  });
+
+  app.post(
+    "/api/autopilot/jobs/:jobId/approve",
+    async (req: Request, res: Response) => {
+      try {
+        const ctx = getWorkspaceAuthContext(res);
+        const jobId = String(req.params.jobId || "").trim();
+
+        const result = await approveAndSendFollowUpJob(ctx, jobId, {
+          draftSubject:
+            typeof req.body?.draftSubject === "string"
+              ? req.body.draftSubject
+              : undefined,
+          draftMessage:
+            typeof req.body?.draftMessage === "string"
+              ? req.body.draftMessage
+              : undefined,
+          channel:
+            req.body?.channel === "email" ||
+            req.body?.channel === "sms" ||
+            req.body?.channel === "whatsapp"
+              ? req.body.channel
+              : undefined,
+        });
+
+        if (result.outcome === "failed") {
+          res.status(422).json({
+            ok: false,
+            outcome: result.outcome,
+            error:
+              result.error ||
+              "Provider rejected or could not send this message.",
+          });
+          return;
+        }
+
+        if (result.outcome === "canceled") {
+          res.status(409).json({
+            ok: false,
+            outcome: result.outcome,
+            error:
+              result.error ||
+              "Message could not be sent due to opt-out or consent settings.",
+          });
+          return;
+        }
+
+        res.json({ ok: true, ...result });
+      } catch (err) {
+        const formatted = formatAutopilotApiError(err);
+
+        res.status(formatted.status).json({
+          ok: false,
+          code: formatted.code,
+          error: formatted.message,
+        });
+      }
+    }
+  );
+
+  app.post(
+    "/api/autopilot/jobs/:jobId/cancel",
+    async (req: Request, res: Response) => {
+      try {
+        const ctx = getWorkspaceAuthContext(res);
+        const jobId = String(req.params.jobId || "").trim();
+
+        await cancelFollowUpJobByOwner(ctx, jobId);
+        res.json({ ok: true });
+      } catch (err) {
+        const formatted = formatAutopilotApiError(err);
+
+        res.status(formatted.status).json({
+          ok: false,
+          code: formatted.code,
+          error: formatted.message,
+        });
+      }
+    }
+  );
+
+  app.post(
+    "/api/autopilot/messages/send",
+    async (req: Request, res: Response) => {
+      try {
+        const ctx = getWorkspaceAuthContext(res);
+
+        const channel =
+          req.body?.channel === "sms" || req.body?.channel === "whatsapp"
+            ? req.body.channel
+            : "email";
+
+        const result = await sendDirectProviderMessage(ctx, {
+          leadId: String(req.body?.leadId || "").trim(),
+          channel,
+          subject:
+            typeof req.body?.subject === "string"
+              ? req.body.subject
+              : undefined,
+          body: String(req.body?.body || ""),
+        });
+
+        if (!result.ok) {
+          res.status(422).json({
+            ok: false,
+            message: result.message,
+            error:
+              result.error ||
+              "Outbound provider could not deliver this message.",
+          });
+          return;
+        }
+
+        res.json(result);
+      } catch (err) {
+        const formatted = formatAutopilotApiError(err);
+
+        res.status(formatted.status).json({
+          ok: false,
+          code: formatted.code,
+          error: formatted.message,
+        });
+      }
+    }
+  );
+
+  app.post(
+    "/api/autopilot/appointments",
+    async (req: Request, res: Response) => {
+      try {
+        const ctx = getWorkspaceAuthContext(res);
+
+        const appointment = await createManualAppointmentForLead(ctx, {
+          leadId: String(req.body?.leadId || "").trim(),
+          serviceName:
+            typeof req.body?.serviceName === "string"
+              ? req.body.serviceName
+              : undefined,
+          scheduledStart: String(req.body?.scheduledStart || "").trim(),
+          scheduledEnd:
+            typeof req.body?.scheduledEnd === "string"
+              ? req.body.scheduledEnd
+              : undefined,
+          timezone:
+            typeof req.body?.timezone === "string"
+              ? req.body.timezone
+              : undefined,
+          status: req.body?.status,
+          notes:
+            typeof req.body?.notes === "string" ? req.body.notes : undefined,
+          bookingUrl:
+            typeof req.body?.bookingUrl === "string"
+              ? req.body.bookingUrl
+              : undefined,
+          estimatedValue:
+            req.body?.estimatedValue !== undefined
+              ? Number(req.body.estimatedValue)
+              : undefined,
+        });
+
+        res.json({ ok: true, appointment });
+      } catch (err) {
+        const formatted = formatAutopilotApiError(err);
+
+        res.status(formatted.status).json({
+          ok: false,
+          code: formatted.code,
+          error: formatted.message,
+        });
+      }
+    }
+  );
+
+  app.patch(
+    "/api/autopilot/appointments/:appointmentId",
+    async (req: Request, res: Response) => {
+      try {
+        const ctx = getWorkspaceAuthContext(res);
+        const appointmentId = String(req.params.appointmentId || "").trim();
+
+        await updateWorkspaceAppointmentStatus(
+          ctx,
+          appointmentId,
+          req.body ?? {}
         );
 
-        const parsed = parseJsonResponse(response.text);
-        res.json(parsed);
+        res.json({ ok: true });
       } catch (err) {
-        const formatted = formatApiError(err);
-        res.status(formatted.status).json({ error: formatted.message });
+        const formatted = formatAutopilotApiError(err);
+
+        res.status(formatted.status).json({
+          ok: false,
+          code: formatted.code,
+          error: formatted.message,
+        });
       }
     }
   );
@@ -1465,7 +2064,10 @@ Write your response in ${business?.language || "English"}.`;
     res.status(404).json({ error: "API endpoint not found." });
   });
 
-  if (process.env.NODE_ENV !== "production") {
+  const isProduction =
+    process.env.NODE_ENV === "production" || IS_COMPILED_SERVER;
+
+  if (!isProduction) {
     const { createServer: createViteServer } = await import("vite");
 
     const vite = await createViteServer({
@@ -1477,6 +2079,13 @@ Write your response in ${business?.language || "English"}.`;
   } else {
     const distPath = path.resolve(__dirname, "dist");
     const indexHtmlPath = path.join(distPath, "index.html");
+
+    if (!fs.existsSync(indexHtmlPath)) {
+      console.error(
+        `[RevenuePilot AI] Production frontend build not found at ${indexHtmlPath}. Run "npm run build" before starting the server.`
+      );
+      process.exit(1);
+    }
 
     app.use(express.static(distPath, { index: false }));
 
@@ -1520,14 +2129,19 @@ Write your response in ${business?.language || "English"}.`;
   const rawPort = Number(process.env.PORT);
   const nginxPort = Number(process.env.NGINX_PORT);
   const defaultAppPort = Number(process.env.DEFAULT_APP_PORT) || 3000;
-
-  const PORT =
-    rawPort && rawPort !== nginxPort ? rawPort : defaultAppPort;
+  const PORT = rawPort && rawPort !== nginxPort ? rawPort : defaultAppPort;
 
   app.listen(PORT, "0.0.0.0", () => {
-    console.log(
-      `RevenuePilot AI server listening on http://0.0.0.0:${PORT}`
-    );
+    console.log(`RevenuePilot AI server listening on http://0.0.0.0:${PORT}`);
+    startAutopilotScheduler();
+  });
+
+  process.once("SIGTERM", () => {
+    stopAutopilotScheduler();
+  });
+
+  process.once("SIGINT", () => {
+    stopAutopilotScheduler();
   });
 }
 

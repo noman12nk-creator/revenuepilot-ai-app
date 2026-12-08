@@ -112,16 +112,29 @@ const PricingView: React.FC<PricingViewProps> = ({
         setBillingStatus(null);
         return;
       }
-      try {
-        const token = await currentUser.getIdToken();
-        const response = await fetch('/api/billing/status', {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        if (!response.ok) return;
-        const status = await response.json();
-        if (!cancelled) setBillingStatus(status);
-      } catch {
-        if (!cancelled) setBillingStatus(null);
+
+      const checkoutReturned = new URLSearchParams(window.location.search).has('checkout_id');
+      const attempts = checkoutReturned ? 15 : 1;
+      for (let attempt = 0; attempt < attempts && !cancelled; attempt += 1) {
+        try {
+          const token = await currentUser.getIdToken();
+          const response = await fetch('/api/billing/status', {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          if (response.ok) {
+            const status = await response.json();
+            if (!cancelled) setBillingStatus(status);
+            if (status.entitled || !checkoutReturned) break;
+          }
+        } catch {
+          if (!checkoutReturned) {
+            if (!cancelled) setBillingStatus(null);
+            break;
+          }
+        }
+        if (attempt < attempts - 1 && !cancelled) {
+          await new Promise((resolve) => window.setTimeout(resolve, 2000));
+        }
       }
     };
     void loadBillingStatus();

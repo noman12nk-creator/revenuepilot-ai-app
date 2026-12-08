@@ -686,10 +686,15 @@ async function startServer() {
           structuredQuery: {
             from: [{ collectionId: "leads", allDescendants: true }],
             where: {
-              fieldFilter: {
-                field: { fieldPath: "nextFollowUpAt" },
-                op: "LESS_THAN_OR_EQUAL",
-                value: { stringValue: nowIso },
+              compositeFilter: {
+                op: "AND",
+                filters: [
+                  { fieldFilter: { field: { fieldPath: "automationEnabled" }, op: "EQUAL", value: { booleanValue: true } } },
+                  { fieldFilter: { field: { fieldPath: "automationPaused" }, op: "EQUAL", value: { booleanValue: false } } },
+                  { fieldFilter: { field: { fieldPath: "automationChannel" }, op: "EQUAL", value: { stringValue: "email" } } },
+                  { fieldFilter: { field: { fieldPath: "emailOptIn" }, op: "EQUAL", value: { booleanValue: true } } },
+                  { fieldFilter: { field: { fieldPath: "nextFollowUpAt" }, op: "LESS_THAN_OR_EQUAL", value: { stringValue: nowIso } } },
+                ],
               },
             },
             limit: 100,

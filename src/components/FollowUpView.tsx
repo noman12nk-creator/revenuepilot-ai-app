@@ -416,6 +416,12 @@ export const FollowUpView: React.FC<FollowUpViewProps> = ({
                 <div><p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Recommended next step</p><p className="mt-1 text-sm text-slate-700">{replyAnalysis.recommendedAction}</p></div>
                 <div><p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Suggested reply</p><p className="mt-1 whitespace-pre-wrap text-sm text-slate-700">{replyAnalysis.suggestedReply}</p></div>
                 <button type="button" onClick={() => { setMessageBody(replyAnalysis.suggestedReply); setSubject(''); setChannel('WhatsApp / SMS'); setWhyThisWorks('Suggested by AI after analyzing the customer reply. Review before sending.'); }} className="min-h-9 rounded-lg border border-indigo-200 px-3 py-2 text-xs font-semibold text-indigo-800 hover:bg-indigo-50">Use suggested reply in Follow-Up Studio</button>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" onClick={() => { setFollowUpStatus('replied'); onUpdateFollowUpPlan(selectedLead.id, 'replied', ''); }} className="min-h-9 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Mark as replied</button>
+                  {replyAnalysis.intent === 'booking_confirmed' && (
+                    <button type="button" onClick={() => { setFollowUpStatus('booked'); onUpdateFollowUpPlan(selectedLead.id, 'booked', ''); }} className="min-h-9 rounded-lg bg-emerald-700 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-800">Confirm booking status</button>
+                  )}
+                </div>
               </div>
             )}
           </div>

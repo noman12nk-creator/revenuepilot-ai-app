@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   BarChart3,
   Briefcase,
@@ -13,7 +13,6 @@ import {
 } from 'lucide-react';
 import { DEFAULT_PLACEHOLDER_BUSINESS_NAME } from '../data/samplePresets';
 import { BusinessSettings, NavTab } from '../types';
-import ownerAvatar from '../assets/images/owner_profile_avatar_1793243651819.jpg';
 
 interface LayoutProps {
   activeTab: NavTab;
@@ -59,8 +58,6 @@ export const Layout: React.FC<LayoutProps> = ({
   onExitDemoMode,
   children,
 }) => {
-  const [avatarFailed, setAvatarFailed] = useState(false);
-
   const currentNav =
     NAV_ITEMS.find((item) => item.tab === activeTab) || NAV_ITEMS[0];
 
@@ -159,19 +156,9 @@ export const Layout: React.FC<LayoutProps> = ({
             onClick={() => onSelectTab(NavTab.Settings)}
             className="w-full p-2.5 rounded-lg hover:bg-white/8 transition-colors flex items-center gap-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
           >
-            {isDemoMode && !avatarFailed ? (
-              <img
-                src={ownerAvatar}
-                alt={`${settings.ownerName} demo profile`}
-                referrerPolicy="no-referrer"
-                onError={() => setAvatarFailed(true)}
-                className="w-9 h-9 rounded-full object-cover border border-white/15 shrink-0"
-              />
-            ) : (
-              <div className="w-9 h-9 rounded-full bg-emerald-700 text-white font-display text-xs font-semibold flex items-center justify-center shrink-0">
-                {ownerInitials}
-              </div>
-            )}
+            <div className="w-9 h-9 rounded-full bg-emerald-700 text-white font-display text-xs font-semibold flex items-center justify-center shrink-0 border border-white/15">
+              {ownerInitials}
+            </div>
 
             <div className="min-w-0 flex-1">
               <p className="text-sm font-medium text-white truncate tracking-wide">

@@ -17,6 +17,7 @@ COPY package.json bun.lock ./
 RUN bun install --production --frozen-lockfile
 
 COPY --from=build /app/server.ts ./server.ts
+COPY --from=build /app/server ./server
 COPY --from=build /app/firebase-applet-config.json ./firebase-applet-config.json
 COPY --from=build /app/dist ./dist
 

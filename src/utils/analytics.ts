@@ -40,6 +40,13 @@ export function detectRevenueOpportunities(leads: Lead[]): OpportunityItem[] {
   const items: OpportunityItem[] = [];
 
   for (const lead of leads) {
+    if (lead.followUpStatus === 'booked' || lead.followUpStatus === 'closed') {
+      continue;
+    }
+    const scheduledDate = lead.nextFollowUpAt?.slice(0, 10);
+    if (scheduledDate && scheduledDate > now.toISOString().slice(0, 10)) {
+      continue;
+    }
     const daysSinceContact = daysBetween(lead.lastContactedAt, now);
 
     // 1. Stalled Quotes (>= 2 days since quote / last contact)
@@ -322,6 +329,10 @@ export function exportLeadsToCsv(leads: Lead[], businessName: string): void {
     'Last Contacted',
     'Last Service Date',
     'Recurring Cycle Days',
+    'Follow-up Status',
+    'Next Follow-up Date',
+    'Recovery Outcome',
+    'Actual Recovered Revenue',
     'Data Type',
     'Notes',
   ];
@@ -347,6 +358,10 @@ export function exportLeadsToCsv(leads: Lead[], businessName: string): void {
       lead.lastContactedAt.slice(0, 10),
       lead.lastServiceDate ? lead.lastServiceDate.slice(0, 10) : '',
       lead.recurringIntervalDays ?? '',
+      lead.followUpStatus ?? 'pending',
+      lead.nextFollowUpAt ?? '',
+      lead.recoveryOutcome ?? '',
+      lead.recoveredRevenue ?? 0,
       lead.isSample ? 'Sample' : 'Custom',
       lead.notes,
     ]

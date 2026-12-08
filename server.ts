@@ -23,6 +23,53 @@ const FIREBASE_JWKS = createRemoteJWKSet(
   )
 );
 
+type AuthenticatedRequest = Request & {
+  firebaseUid?: string;
+  firebaseEmail?: string;
+};
+
+const AI_RATE_WINDOW_MS = 60_000;
+const AI_RATE_LIMIT_PER_WINDOW = 20;
+const aiRequestWindows = new Map<string, number[]>();
+
+function enforceAiRateLimit(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): void {
+  const uid = (req as AuthenticatedRequest).firebaseUid;
+  if (!uid) {
+    res.status(401).json({ error: "Authentication required." });
+    return;
+  }
+
+  const now = Date.now();
+  const recent = (aiRequestWindows.get(uid) || []).filter(
+    (timestamp) => now - timestamp < AI_RATE_WINDOW_MS
+  );
+  if (recent.length >= AI_RATE_LIMIT_PER_WINDOW) {
+    res.status(429).json({
+      error: "AI request limit reached. Please wait a minute before trying again.",
+    });
+    return;
+  }
+
+  recent.push(now);
+  aiRequestWindows.set(uid, recent);
+
+  // Keep the in-process limiter bounded. A shared store is required for a
+  // strict global limit when the service runs across multiple instances.
+  if (aiRequestWindows.size > 5000) {
+    for (const [key, timestamps] of aiRequestWindows) {
+      if (!timestamps.some((timestamp) => now - timestamp < AI_RATE_WINDOW_MS)) {
+        aiRequestWindows.delete(key);
+      }
+    }
+  }
+
+  next();
+}
+
 async function requireFirebaseAuth(
   req: Request,
   res: Response,
@@ -65,6 +112,11 @@ async function requireFirebaseAuth(
       });
       return;
     }
+
+    const authenticatedRequest = req as AuthenticatedRequest;
+    authenticatedRequest.firebaseUid = payload.sub;
+    authenticatedRequest.firebaseEmail =
+      typeof payload.email === "string" ? payload.email : undefined;
 
     next();
   } catch {
@@ -278,8 +330,8 @@ async function startServer() {
     res.json({ status: "ok" });
   });
 
-  // Require a valid, verified Firebase ID token for all server-side Gemini AI endpoints
-  app.use("/api/ai", requireFirebaseAuth);
+  // Require verified Firebase identity and apply a per-user AI request guard.
+  app.use("/api/ai", requireFirebaseAuth, enforceAiRateLimit);
 
   // 1. Daily Executive Business Briefing
   app.post("/api/ai/daily-briefing", async (req: Request, res: Response) => {

@@ -350,6 +350,11 @@ service cloud.firestore {
               'recoveryRecordedAt',
               'followUpStatus',
               'nextFollowUpAt',
+              'automationEnabled',
+              'automationPaused',
+              'automationChannel',
+              'whatsappOptIn',
+              'emailOptIn',
               'updatedAt'
             ])
           ) &&

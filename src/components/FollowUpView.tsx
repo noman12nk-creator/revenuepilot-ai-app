@@ -216,7 +216,7 @@ export const FollowUpView: React.FC<FollowUpViewProps> = ({
       return;
     }
 
-    const phone = (effectiveLead.phone || '').replace(/[^\\d]/g, '');
+    const phone = (effectiveLead.phone || '').replace(/[^\d]/g, '');
     if (!phone) return;
 
     if (channel === 'Call Script') {

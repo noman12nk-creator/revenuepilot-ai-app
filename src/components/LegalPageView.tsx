@@ -64,10 +64,10 @@ const LEGAL_DOCUMENTS: Record<LegalDocumentType, LegalDocumentSpec> = {
         bullets: [
           'Monthly: $19 USD per month, billed on a recurring monthly basis.',
           'Annual: $190 USD per year, billed on a recurring annual basis (equivalent to two months free compared to monthly billing).',
-          'Automatic Renewal: Unless you cancel before the end of your active billing cycle, your subscription automatically renews for the same billing interval ($19 USD per month for the Monthly plan or $190 USD per year for the Annual plan) using the payment method on file with Paddle.',
+          'Automatic Renewal: Unless you cancel before the end of your active billing cycle, your subscription automatically renews for the same billing interval ($19 USD per month for the Monthly plan or $190 USD per year for the Annual plan) using the payment method on file with Polar.',
         ],
         closingParagraphs: [
-          'Our order process is conducted by our online reseller Paddle.com. Paddle.com is the Merchant of Record for all our orders. Paddle provides all customer service inquiries for billing and handles returns, tax calculation (such as sales tax, VAT, or GST), and tax-compliant invoicing.',
+          'Our order process is conducted by our online reseller Polar.com. Polar.com is the Merchant of Record for all our orders. Polar provides all customer service inquiries for billing and handles returns, tax calculation (such as sales tax, VAT, or GST), and tax-compliant invoicing.',
         ],
       },
       {
@@ -75,7 +75,7 @@ const LEGAL_DOCUMENTS: Record<LegalDocumentType, LegalDocumentSpec> = {
         number: '04.',
         title: 'Cancellation & Subscription Management',
         paragraphs: [
-          'You may cancel your Monthly ($19 USD per month) or Annual ($190 USD per year) subscription at any time with no cancellation penalty. You can cancel directly using the subscription management link included in your Paddle email receipt or invoice, or through Paddle Buyer Support at paddle.net.',
+          'You may cancel your Monthly ($19 USD per month) or Annual ($190 USD per year) subscription at any time with no cancellation penalty. You can cancel directly using the subscription management link included in your Polar email receipt or invoice, or through Polar Buyer Support at the support link on your Polar receipt.',
           'When you cancel a subscription, automatic future renewals stop immediately, and your workspace access remains active through the end of the current paid billing period. Eligibility for refunds is governed by our Refund Policy at /refund.',
         ],
       },
@@ -117,7 +117,7 @@ const LEGAL_DOCUMENTS: Record<LegalDocumentType, LegalDocumentSpec> = {
         title: 'Updates to These Terms & Inquiries',
         paragraphs: [
           'We may update these Terms of Service from time to time to reflect product improvements, security updates, or legal requirements. When changes are published, the Effective Date at the top of /terms will be updated.',
-          'For billing, receipt, tax invoice, cancellation, or payment inquiries, please use the support link in your Paddle email receipt or visit paddle.net. For general service inquiries, please use the account options available on the RevenuePilot AI website.',
+          'For billing, receipt, tax invoice, cancellation, or payment inquiries, please use the support link in your Polar email receipt or visit the support link on your Polar receipt. For general service inquiries, please use the account options available on the RevenuePilot AI website.',
         ],
       },
     ],
@@ -128,7 +128,7 @@ const LEGAL_DOCUMENTS: Record<LegalDocumentType, LegalDocumentSpec> = {
     title: 'Privacy Policy',
     effectiveDate: 'October 29, 2026',
     summary:
-      'This Privacy Policy explains what data RevenuePilot AI collects, how customer lead pipelines and AI requests are isolated and processed, and how subscription billing ($19 USD per month and $190 USD per year) is handled by Paddle as our Merchant of Record.',
+      'This Privacy Policy explains what data RevenuePilot AI collects, how customer lead pipelines and AI requests are isolated and processed, and how subscription billing ($19 USD per month and $190 USD per year) is handled by Polar as our Merchant of Record.',
     sections: [
       {
         id: 'scope',
@@ -148,7 +148,7 @@ const LEGAL_DOCUMENTS: Record<LegalDocumentType, LegalDocumentSpec> = {
         bullets: [
           'Account & Authentication Information: Your email address, display/owner name, authentication provider identifier (Google Sign-In or Email/Password), and email verification status managed via Google Firebase Authentication.',
           'Workspace & Customer Pipeline Data: Business profile preferences (business name, service industry, country/region, currency, and default language) and the customer lead records you enter (names, phone numbers, email addresses, requested services, quoted values, pipeline stages, service dates, notes, and saved drafts).',
-          'Subscription & Payment Information: Billing details—including payment card or payment method credentials, billing address, tax/VAT identifiers, and order history—are collected and processed directly by our Merchant of Record, Paddle.com. RevenuePilot AI never receives or stores your full payment card numbers on our servers.',
+          'Subscription & Payment Information: Billing details—including payment card or payment method credentials, billing address, tax/VAT identifiers, and order history—are collected and processed directly by our Merchant of Record, Polar.com. RevenuePilot AI never receives or stores your full payment card numbers on our servers.',
           'Technical & Security Logs: Standard HTTP request metadata and cryptographic Firebase ID tokens used to verify authenticated requests and protect API endpoints against abuse.',
         ],
       },
@@ -163,7 +163,7 @@ const LEGAL_DOCUMENTS: Record<LegalDocumentType, LegalDocumentSpec> = {
           'Authenticating your identity and enforcing strict per-account workspace isolation.',
           'Synchronizing your leads, pipeline metrics, and business settings across your signed-in devices in real time.',
           'Generating AI Daily Briefings, Opportunity Recovery Angles, Business Advisor recommendations, and multilingual follow-up drafts when you explicitly trigger those features.',
-          'Enabling subscription checkout, tax invoicing, renewal management, and refund handling through Paddle.',
+          'Enabling subscription checkout, tax invoicing, renewal management, and refund handling through Polar.',
         ],
       },
       {
@@ -176,7 +176,7 @@ const LEGAL_DOCUMENTS: Record<LegalDocumentType, LegalDocumentSpec> = {
         bullets: [
           'Google Firebase (Authentication & Cloud Firestore): Provides user authentication and encrypted cloud database storage.',
           'Google Gemini API (Server-Side AI Generation): When you click to generate a briefing, opportunity scan, advisor response, or customer message, our backend transmits only the necessary workspace context and selected lead fields over encrypted HTTPS to the Google Gemini API to return your requested output. Server-side API keys are never exposed in client browsers.',
-          'Paddle.com (Merchant of Record): Processes subscription checkouts for the Monthly ($19 USD per month) and Annual ($190 USD per year) plans, tax compliance, receipts, cancellations, and refunds under Paddle’s Privacy Policy.',
+          'Polar.com (Merchant of Record): Processes subscription checkouts for the Monthly ($19 USD per month) and Annual ($190 USD per year) plans, tax compliance, receipts, cancellations, and refunds under Polar’s Privacy Policy.',
         ],
       },
       {
@@ -202,7 +202,7 @@ const LEGAL_DOCUMENTS: Record<LegalDocumentType, LegalDocumentSpec> = {
         number: '07.',
         title: 'Cookies & Essential Browser Storage',
         paragraphs: [
-          'RevenuePilot AI uses essential browser storage required to maintain your authenticated Firebase session and loads Paddle.js (cdn.paddle.com) on pricing and checkout views to enable secure subscription payment overlays and fraud prevention. We do not embed third-party behavioral advertising networks inside your workspace.',
+          'RevenuePilot AI uses essential browser storage required to maintain your authenticated Firebase session and loads Polar-hosted checkout pages on pricing and checkout views to enable secure subscription payment overlays and fraud prevention. We do not embed third-party behavioral advertising networks inside your workspace.',
         ],
       },
       {
@@ -210,7 +210,7 @@ const LEGAL_DOCUMENTS: Record<LegalDocumentType, LegalDocumentSpec> = {
         number: '08.',
         title: 'Your Privacy Rights & Policy Updates',
         paragraphs: [
-          'Depending on your jurisdiction, you may have rights to access, correct, export, restrict, or delete personal data associated with your account. You can exercise access, correction, CSV export, and lead deletion directly within your workspace settings and pipeline views. For billing data inquiries processed by our Merchant of Record, you may contact Paddle via your receipt or at paddle.net.',
+          'Depending on your jurisdiction, you may have rights to access, correct, export, restrict, or delete personal data associated with your account. You can exercise access, correction, CSV export, and lead deletion directly within your workspace settings and pipeline views. For billing data inquiries processed by our Merchant of Record, you may contact Polar via your receipt or at the support link on your Polar receipt.',
           'We may revise this Privacy Policy periodically and will post the updated version at /privacy with an updated Effective Date.',
         ],
       },
@@ -222,7 +222,7 @@ const LEGAL_DOCUMENTS: Record<LegalDocumentType, LegalDocumentSpec> = {
     title: 'Refund Policy',
     effectiveDate: 'October 29, 2026',
     summary:
-      'Clear, transparent cancellation and refund terms for RevenuePilot AI Monthly ($19 USD per month) and Annual ($190 USD per year) subscriptions processed by Paddle.',
+      'Clear, transparent cancellation and refund terms for RevenuePilot AI Monthly ($19 USD per month) and Annual ($190 USD per year) subscriptions processed by Polar.',
     sections: [
       {
         id: 'merchant-of-record',
@@ -236,7 +236,7 @@ const LEGAL_DOCUMENTS: Record<LegalDocumentType, LegalDocumentSpec> = {
           'Annual: $190 USD per year, billed on a recurring annual basis.',
         ],
         closingParagraphs: [
-          'All orders are billed and processed by Paddle.com, our authorized Merchant of Record. Paddle processes your payment, calculates applicable local taxes, issues itemized email receipts, and disburses approved refunds back to your original payment method.',
+          'All orders are billed and processed by Polar.com, our authorized Merchant of Record. Polar processes your payment, calculates applicable local taxes, issues itemized email receipts, and disburses approved refunds back to your original payment method.',
         ],
       },
       {
@@ -245,7 +245,7 @@ const LEGAL_DOCUMENTS: Record<LegalDocumentType, LegalDocumentSpec> = {
         title: '14-Day Refund Window on Initial Subscriptions',
         paragraphs: [
           'We want you to evaluate RevenuePilot AI with confidence. If you purchase a new Monthly ($19 USD per month) or Annual ($190 USD per year) subscription and decide the Service is not the right fit for your business, you may request a full refund within 14 calendar days of your initial transaction date.',
-          'Nothing in this Refund Policy limits or waives any mandatory statutory cancellation or consumer protection rights that apply to you under the laws of your country or region as administered by Paddle.',
+          'Nothing in this Refund Policy limits or waives any mandatory statutory cancellation or consumer protection rights that apply to you under the laws of your country or region as administered by Polar.',
         ],
       },
       {
@@ -257,7 +257,7 @@ const LEGAL_DOCUMENTS: Record<LegalDocumentType, LegalDocumentSpec> = {
         ],
         bullets: [
           'Cancelling Future Renewals: When you cancel before your next billing date, you will not be charged again, and your workspace remains accessible through the end of your current paid billing period.',
-          'Unintended Renewal Charges: If an automatic renewal payment ($19 USD per month for Monthly or $190 USD per year for Annual) occurs and you submit a refund request within 14 calendar days of the renewal charge, or in the event of a duplicate charge or verified billing error, your request can be reviewed and refunded through Paddle.',
+          'Unintended Renewal Charges: If an automatic renewal payment ($19 USD per month for Monthly or $190 USD per year for Annual) occurs and you submit a refund request within 14 calendar days of the renewal charge, or in the event of a duplicate charge or verified billing error, your request can be reviewed and refunded through Polar.',
           'Elapsed Periods Outside 14 Days: After the 14-day refund window has passed, payments for active or completed billing periods are non-refundable except where required by applicable law, and we do not issue partial or prorated credits for unused days remaining in a cancelled term.',
         ],
       },
@@ -266,11 +266,11 @@ const LEGAL_DOCUMENTS: Record<LegalDocumentType, LegalDocumentSpec> = {
         number: '04.',
         title: 'How to Cancel or Request a Refund',
         paragraphs: [
-          'Because Paddle is our Merchant of Record, you can cancel a subscription or submit a refund request quickly without waiting on manual back-and-forth:',
+          'Because Polar is our Merchant of Record, you can cancel a subscription or submit a refund request quickly without waiting on manual back-and-forth:',
         ],
         bullets: [
-          'From Your Email Receipt: Open the payment confirmation or invoice email sent by Paddle at the time of checkout and click the subscription management or buyer support link included in that receipt.',
-          'Through Paddle Buyer Support: Visit paddle.net and provide the email address used during checkout along with your Paddle order or receipt number to cancel your subscription or request a refund.',
+          'From Your Email Receipt: Open the payment confirmation or invoice email sent by Polar at the time of checkout and click the subscription management or buyer support link included in that receipt.',
+          'Through Polar Buyer Support: Visit the support link on your Polar receipt and provide the email address used during checkout along with your Polar order or receipt number to cancel your subscription or request a refund.',
         ],
       },
       {
@@ -278,7 +278,7 @@ const LEGAL_DOCUMENTS: Record<LegalDocumentType, LegalDocumentSpec> = {
         number: '05.',
         title: 'Refund Processing & Settlement Timing',
         paragraphs: [
-          'Once a refund is approved and processed by Paddle, recurring subscription billing for that order is ended and the refunded amount is returned to the original payment method used at checkout. Depending on your bank, card issuer, or payment provider, funds typically appear on your statement within 5 to 10 business days.',
+          'Once a refund is approved and processed by Polar, recurring subscription billing for that order is ended and the refunded amount is returned to the original payment method used at checkout. Depending on your bank, card issuer, or payment provider, funds typically appear on your statement within 5 to 10 business days.',
         ],
       },
       {
@@ -286,7 +286,7 @@ const LEGAL_DOCUMENTS: Record<LegalDocumentType, LegalDocumentSpec> = {
         number: '06.',
         title: 'Billing Disputes & Fair Use',
         paragraphs: [
-          'If you notice an unrecognized or unexpected charge from Paddle for RevenuePilot AI, please submit a request through the link in your Paddle receipt or at paddle.net first so a refund can be processed promptly without bank chargeback delays. Accounts involved in payment fraud or repeated abuse of subscription refund cycles may be suspended.',
+          'If you notice an unrecognized or unexpected charge from Polar for RevenuePilot AI, please submit a request through the link in your Polar receipt or at the support link on your Polar receipt first so a refund can be processed promptly without bank chargeback delays. Accounts involved in payment fraud or repeated abuse of subscription refund cycles may be suspended.',
         ],
       },
     ],

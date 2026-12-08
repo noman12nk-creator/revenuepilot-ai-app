@@ -1,18 +1,19 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { User, onAuthStateChanged } from 'firebase/auth';
 import { Briefcase } from 'lucide-react';
-import { AdvisorView } from './components/AdvisorView';
-import { AuthView } from './components/AuthView';
-import { DashboardView } from './components/DashboardView';
-import { FollowUpView } from './components/FollowUpView';
-import { LandingPageView } from './components/LandingPageView';
 import { Layout } from './components/Layout';
 import { LeadModal } from './components/LeadModal';
-import { LeadsView } from './components/LeadsView';
-import { LegalPageView } from './components/LegalPageView';
-import { OpportunitiesView } from './components/OpportunitiesView';
-import PricingView from './components/PricingView';
-import { SettingsView } from './components/SettingsView';
+
+const AdvisorView = lazy(() => import('./components/AdvisorView').then((m) => ({ default: m.AdvisorView })));
+const AuthView = lazy(() => import('./components/AuthView').then((m) => ({ default: m.AuthView })));
+const DashboardView = lazy(() => import('./components/DashboardView').then((m) => ({ default: m.DashboardView })));
+const FollowUpView = lazy(() => import('./components/FollowUpView').then((m) => ({ default: m.FollowUpView })));
+const LandingPageView = lazy(() => import('./components/LandingPageView').then((m) => ({ default: m.LandingPageView })));
+const LeadsView = lazy(() => import('./components/LeadsView').then((m) => ({ default: m.LeadsView })));
+const LegalPageView = lazy(() => import('./components/LegalPageView').then((m) => ({ default: m.LegalPageView })));
+const OpportunitiesView = lazy(() => import('./components/OpportunitiesView').then((m) => ({ default: m.OpportunitiesView })));
+const PricingView = lazy(() => import('./components/PricingView'));
+const SettingsView = lazy(() => import('./components/SettingsView').then((m) => ({ default: m.SettingsView })));
 import {
   DEFAULT_PRESET,
   IndustryPreset,
@@ -27,6 +28,7 @@ import { getPublicPageTitle, resolvePublicRoute } from './lib/publicRoutes';
 import {
   clearSampleLeadsInCloud,
   createLeadInCloud,
+  recordLeadRecoveryOutcomeInCloud,
   deleteLeadFromCloud,
   editLeadDetailsInCloud,
   ensureWorkspaceInitialized,
@@ -34,6 +36,8 @@ import {
   subscribeToLeads,
   subscribeToWorkspace,
   updateLeadStageInCloud,
+  updateLeadFollowUpPlanInCloud,
+  updateLeadAutomationSettingsInCloud,
   updateWorkspaceSettingsInCloud,
 } from './lib/workspaceStore';
 import {
@@ -41,12 +45,14 @@ import {
   fetchDailyBriefing,
 } from './services/aiService';
 import {
+  AutomationChannel,
   BusinessSettings,
   DailyBriefingData,
   Lead,
   LeadStage,
   NavTab,
   SavedDraft,
+  FollowUpStatus,
 } from './types';
 import {
   computeDashboardMetrics,
@@ -543,55 +549,163 @@ export default function App() {
       .catch((err) => showToast(extractReadableSyncError(err)));
   };
 
+
+  const handleRecordRecoveryOutcome = (
+    leadId: string,
+    outcome: 'recovered' | 'not_recovered',
+    recoveredRevenue = 0
+  ) => {
+    const target = leads.find((lead) => lead.id === leadId);
+    if (!target) return;
+    const nowIso = new Date().toISOString();
+    const nextStage = outcome === 'recovered' ? LeadStage.Won : LeadStage.Lost;
+    const update = {
+      stage: nextStage,
+      recoveryOutcome: outcome,
+      recoveredRevenue: outcome === 'recovered' ? Math.max(0, recoveredRevenue) : 0,
+      recoveryRecordedAt: nowIso,
+    };
+    if (isDemoMode) {
+      setDemoLeads((prev) => prev.map((lead) => lead.id === leadId ? { ...lead, ...update } : lead));
+      showToast(outcome === 'recovered' ? 'Recovery recorded in Demo Mode' : 'Marked as not recovered in Demo Mode');
+      return;
+    }
+    if (!activeUid) return;
+    setCloudLeads((prev) => prev.map((lead) => lead.id === leadId ? { ...lead, ...update } : lead));
+    void recordLeadRecoveryOutcomeInCloud(activeUid, leadId, outcome, update.recoveredRevenue)
+      .then(() => showToast(outcome === 'recovered' ? 'Recovered revenue recorded' : 'Opportunity marked not recovered'))
+      .catch((err) => {
+        setCloudLeads((prev) => prev.map((lead) => lead.id === leadId ? {
+          ...lead,
+          stage: target.stage,
+          recoveryOutcome: target.recoveryOutcome,
+          recoveredRevenue: target.recoveredRevenue,
+          recoveryRecordedAt: target.recoveryRecordedAt,
+        } : lead));
+        showToast(extractReadableSyncError(err));
+      });
+  };
+
+  const handleUpdateFollowUpPlan = (
+    leadId: string,
+    status: FollowUpStatus,
+    nextFollowUpAt: string
+  ) => {
+    const target = leads.find((lead) => lead.id === leadId);
+    if (!target) return;
+    const contactedAt = ['contacted', 'replied', 'booked'].includes(status)
+      ? new Date().toISOString()
+      : undefined;
+    const nextStage = status === 'booked' ? LeadStage.Won : target.stage;
+    const update = {
+      stage: nextStage,
+      followUpStatus: status,
+      nextFollowUpAt: nextFollowUpAt || undefined,
+      ...(contactedAt ? { lastContactedAt: contactedAt } : {}),
+    };
+    if (isDemoMode) {
+      setDemoLeads((prev) => prev.map((lead) => lead.id === leadId ? { ...lead, ...update } : lead));
+      showToast('Follow-up plan updated in Demo Mode');
+      return;
+    }
+    if (!activeUid) return;
+    setCloudLeads((prev) => prev.map((lead) => lead.id === leadId ? { ...lead, ...update } : lead));
+    void updateLeadFollowUpPlanInCloud(activeUid, leadId, status, nextStage, nextFollowUpAt)
+      .then(() => showToast('Follow-up plan saved'))
+      .catch((err) => {
+        setCloudLeads((prev) => prev.map((lead) => lead.id === leadId ? {
+          ...lead,
+          stage: target.stage,
+          followUpStatus: target.followUpStatus,
+          nextFollowUpAt: target.nextFollowUpAt,
+          lastContactedAt: target.lastContactedAt,
+        } : lead));
+        showToast(extractReadableSyncError(err));
+      });
+  };
+
+  const handleUpdateAutomationSettings = (
+    leadId: string,
+    settings: {
+      enabled: boolean;
+      paused: boolean;
+      channel: AutomationChannel;
+      whatsappOptIn: boolean;
+      emailOptIn: boolean;
+    }
+  ) => {
+    const target = leads.find((lead) => lead.id === leadId);
+    if (!target) return;
+    const update = {
+      automationEnabled: settings.enabled,
+      automationPaused: settings.paused,
+      automationChannel: settings.channel,
+      whatsappOptIn: settings.whatsappOptIn,
+      emailOptIn: settings.emailOptIn,
+    };
+    if (isDemoMode) {
+      setDemoLeads((prev) => prev.map((lead) => lead.id === leadId ? { ...lead, ...update } : lead));
+      showToast("Automation preferences saved in Demo Mode");
+      return;
+    }
+    if (!activeUid) return;
+    setCloudLeads((prev) => prev.map((lead) => lead.id === leadId ? { ...lead, ...update } : lead));
+    void updateLeadAutomationSettingsInCloud(activeUid, leadId, settings)
+      .then(() => showToast("Automation settings saved"))
+      .catch((err) => {
+        setCloudLeads((prev) => prev.map((lead) => lead.id === leadId ? {
+          ...lead,
+          automationEnabled: target.automationEnabled,
+          automationPaused: target.automationPaused,
+          automationChannel: target.automationChannel,
+          whatsappOptIn: target.whatsappOptIn,
+          emailOptIn: target.emailOptIn,
+        } : lead));
+        showToast(extractReadableSyncError(err));
+      });
+  };
+
   const handleDraftFollowUp = (lead: Lead, suggestedGoal?: string) => {
     setFollowUpLeadId(lead.id);
     setFollowUpGoal(suggestedGoal);
     setActiveTab(NavTab.FollowUp);
   };
 
-  const handleSaveDraftAndLogContact = (leadId: string, draft: SavedDraft) => {
-    const target = leads.find((l) => l.id === leadId);
+  const handleSaveDraft = (leadId: string, draft: SavedDraft) => {
+    const target = leads.find((lead) => lead.id === leadId);
     if (!target) return;
-
-    const nowIso = new Date().toISOString();
-    const nextStage =
-      target.stage === LeadStage.New ? LeadStage.Contacted : target.stage;
 
     if (isDemoMode) {
       setDemoLeads((prev) =>
         prev.map((lead) =>
           lead.id === leadId
-            ? {
-                ...lead,
-                stage: nextStage,
-                lastContactedAt: nowIso,
-                lastDraft: draft,
-              }
+            ? { ...lead, lastDraft: draft, followUpStatus: 'draft_ready' }
             : lead
         )
       );
-      showToast('Draft saved in Demo Mode');
+      showToast('Draft saved in Demo Mode — not marked as sent');
       return;
     }
 
     if (!activeUid) return;
-
     setCloudLeads((prev) =>
       prev.map((lead) =>
         lead.id === leadId
-          ? {
-              ...lead,
-              stage: nextStage,
-              lastContactedAt: nowIso,
-              lastDraft: draft,
-            }
+          ? { ...lead, lastDraft: draft, followUpStatus: 'draft_ready' }
           : lead
       )
     );
 
-    void saveLeadDraftInCloud(activeUid, leadId, nextStage, nowIso, draft)
-      .then(() => showToast('Draft synced to cloud and contact date updated'))
-      .catch((err) => showToast(extractReadableSyncError(err)));
+    void saveLeadDraftInCloud(activeUid, leadId, draft)
+      .then(() => showToast('Draft synced — mark contacted only after sending'))
+      .catch((err) => {
+        setCloudLeads((prev) => prev.map((lead) => lead.id === leadId ? {
+          ...lead,
+          lastDraft: target.lastDraft,
+          followUpStatus: target.followUpStatus,
+        } : lead));
+        showToast(extractReadableSyncError(err));
+      });
   };
 
   const handleRefreshBriefing = async () => {
@@ -712,21 +826,23 @@ export default function App() {
   );
 
   if (activePublicRoute === 'about') {
-    return landingPageElement;
+    return <Suspense fallback={<div className="min-h-[240px] flex items-center justify-center text-sm text-slate-500">Loading RevenuePilot...</div>}>{landingPageElement}</Suspense>;
   }
 
   if (activePublicRoute === 'pricing') {
     return (
-      <PricingView
-        userEmail={currentUser?.email}
-        userId={currentUser?.uid}
-        isAuthenticated={isAuthenticatedOrDemo}
-        onNavigateHome={() => navigateTo('/')}
-        onEnterDemoMode={() => {
-          handleEnterDemoMode(DEFAULT_PRESET);
-          navigateTo('/');
-        }}
-      />
+      <Suspense fallback={<div className="min-h-[240px] flex items-center justify-center text-sm text-slate-500">Loading RevenuePilot...</div>}>
+        <PricingView
+          userEmail={currentUser?.email}
+          userId={currentUser?.uid}
+          isAuthenticated={isAuthenticatedOrDemo}
+          onNavigateHome={() => navigateTo('/')}
+          onEnterDemoMode={() => {
+            handleEnterDemoMode(DEFAULT_PRESET);
+            navigateTo('/');
+          }}
+        />
+      </Suspense>
     );
   }
 
@@ -736,11 +852,13 @@ export default function App() {
     activePublicRoute === 'refund'
   ) {
     return (
-      <LegalPageView
-        page={activePublicRoute}
-        isAuthenticated={isAuthenticatedOrDemo}
-        onNavigate={navigateTo}
-      />
+      <Suspense fallback={<div className="min-h-[240px] flex items-center justify-center text-sm text-slate-500">Loading RevenuePilot...</div>}>
+        <LegalPageView
+          page={activePublicRoute}
+          isAuthenticated={isAuthenticatedOrDemo}
+          onNavigate={navigateTo}
+        />
+      </Suspense>
     );
   }
 
@@ -749,24 +867,26 @@ export default function App() {
     !isAuthenticatedOrDemo
   ) {
     return (
-      <AuthView
-        initialMode={activePublicRoute === 'signup' ? 'signup' : 'signin'}
-        unverifiedUser={currentUser}
-        onVerificationConfirmed={() => {
-          setCurrentUser(auth.currentUser);
-          setVerificationTick((prev) => prev + 1);
-        }}
-        onEnterDemoMode={() => {
-          handleEnterDemoMode(DEFAULT_PRESET);
-          navigateTo('/');
-        }}
-      />
+      <Suspense fallback={<div className="min-h-[240px] flex items-center justify-center text-sm text-slate-500">Loading RevenuePilot...</div>}>
+        <AuthView
+          initialMode={activePublicRoute === 'signup' ? 'signup' : 'signin'}
+          unverifiedUser={currentUser}
+          onVerificationConfirmed={() => {
+            setCurrentUser(auth.currentUser);
+            setVerificationTick((prev) => prev + 1);
+          }}
+          onEnterDemoMode={() => {
+            handleEnterDemoMode(DEFAULT_PRESET);
+            navigateTo('/');
+          }}
+        />
+      </Suspense>
     );
   }
 
   // Public Homepage: unauthenticated visitors see the landing page immediately without login
   if (!isDemoMode && !currentUser) {
-    return landingPageElement;
+    return <Suspense fallback={<div className="min-h-[240px] flex items-center justify-center text-sm text-slate-500">Loading RevenuePilot...</div>}>{landingPageElement}</Suspense>;
   }
 
   if (!authReady) {
@@ -784,14 +904,16 @@ export default function App() {
 
   if (!isDemoMode && (!currentUser || !currentUser.emailVerified)) {
     return (
-      <AuthView
-        unverifiedUser={currentUser}
-        onVerificationConfirmed={() => {
-          setCurrentUser(auth.currentUser);
-          setVerificationTick((prev) => prev + 1);
-        }}
-        onEnterDemoMode={() => handleEnterDemoMode(DEFAULT_PRESET)}
-      />
+      <Suspense fallback={<div className="min-h-[240px] flex items-center justify-center text-sm text-slate-500">Loading RevenuePilot...</div>}>
+        <AuthView
+          unverifiedUser={currentUser}
+          onVerificationConfirmed={() => {
+            setCurrentUser(auth.currentUser);
+            setVerificationTick((prev) => prev + 1);
+          }}
+          onEnterDemoMode={() => handleEnterDemoMode(DEFAULT_PRESET)}
+        />
+      </Suspense>
     );
   }
 
@@ -809,7 +931,8 @@ export default function App() {
   }
 
   return (
-    <>
+    <Suspense fallback={<div className="min-h-[240px] flex items-center justify-center text-sm text-slate-500">Loading RevenuePilot...</div>}>
+      <>
       <Layout
         activeTab={activeTab}
         onSelectTab={setActiveTab}
@@ -846,7 +969,9 @@ export default function App() {
         {activeTab === NavTab.Opportunities && (
           <OpportunitiesView
             settings={settings}
+            leads={leads}
             opportunities={opportunities}
+            onRecordRecoveryOutcome={handleRecordRecoveryOutcome}
             aiStrategySummary={aiStrategySummary}
             aiScanLoading={aiScanLoading}
             aiScanError={aiScanError}
@@ -876,7 +1001,10 @@ export default function App() {
             leads={leads}
             initialLeadId={followUpLeadId}
             initialGoal={followUpGoal}
-            onSaveDraftAndLogContact={handleSaveDraftAndLogContact}
+            onSaveDraft={handleSaveDraft}
+            onUpdateFollowUpPlan={handleUpdateFollowUpPlan}
+            onUpdateAutomationSettings={handleUpdateAutomationSettings}
+            onRecordRecoveryOutcome={handleRecordRecoveryOutcome}
             onAddLead={handleOpenAddLead}
           />
         )}
@@ -918,6 +1046,7 @@ export default function App() {
           {toastMessage}
         </div>
       )}
-    </>
+      </>
+    </Suspense>
   );
 }

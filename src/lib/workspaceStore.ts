@@ -14,6 +14,7 @@ import {
 } from 'firebase/firestore';
 import { INDUSTRY_OPTIONS } from '../data/samplePresets';
 import {
+  AutomationChannel,
   BusinessSettings,
   IndustryType,
   Lead,
@@ -124,6 +125,16 @@ function buildLeadCreatePayload(uid: string, leadId: string, lead: Lead) {
     notes: clampString(lead.notes, 2000, ''),
     lostReason: clampString(lead.lostReason, 300, ''),
     isSample: Boolean(lead.isSample),
+    recoveryOutcome: lead.recoveryOutcome ?? '',
+    recoveredRevenue: clampNumber(lead.recoveredRevenue ?? 0, 0, 100000000, 0),
+    recoveryRecordedAt: lead.recoveryRecordedAt ?? '',
+    followUpStatus: lead.followUpStatus ?? 'pending',
+    nextFollowUpAt: lead.nextFollowUpAt ?? '',
+    automationEnabled: Boolean(lead.automationEnabled),
+    automationPaused: Boolean(lead.automationPaused),
+    automationChannel: lead.automationChannel === 'email' ? 'email' : 'whatsapp',
+    whatsappOptIn: Boolean(lead.whatsappOptIn),
+    emailOptIn: Boolean(lead.emailOptIn),
     hasDraft,
     draftSubject: hasDraft
       ? clampString(lead.lastDraft?.subject, 300, '')
@@ -198,6 +209,16 @@ function mapDocToLead(docId: string, data: DocumentData): Lead {
     notes: clampString(data.notes, 2000, ''),
     lostReason: lostReason || undefined,
     isSample: Boolean(data.isSample),
+    recoveryOutcome: data.recoveryOutcome === 'recovered' || data.recoveryOutcome === 'not_recovered' ? data.recoveryOutcome : undefined,
+    recoveredRevenue: clampNumber(data.recoveredRevenue ?? 0, 0, 100000000, 0),
+    recoveryRecordedAt: clampString(data.recoveryRecordedAt, 40, '') || undefined,
+    followUpStatus: ['pending', 'draft_ready', 'contacted', 'replied', 'booked', 'closed'].includes(String(data.followUpStatus)) ? data.followUpStatus : 'pending',
+    nextFollowUpAt: clampString(data.nextFollowUpAt, 40, '') || undefined,
+    automationEnabled: Boolean(data.automationEnabled),
+    automationPaused: Boolean(data.automationPaused),
+    automationChannel: data.automationChannel === 'email' ? 'email' : 'whatsapp',
+    whatsappOptIn: Boolean(data.whatsappOptIn),
+    emailOptIn: Boolean(data.emailOptIn),
     lastDraft,
   };
 }
@@ -372,6 +393,11 @@ export async function editLeadDetailsInCloud(
       notes: clampString(leadData.notes, 2000, ''),
       lostReason: clampString(leadData.lostReason, 300, ''),
       isSample: Boolean(leadData.isSample),
+      automationEnabled: Boolean(leadData.automationEnabled),
+      automationPaused: Boolean(leadData.automationPaused),
+      automationChannel: leadData.automationChannel === 'email' ? 'email' : 'whatsapp',
+      whatsappOptIn: Boolean(leadData.whatsappOptIn),
+      emailOptIn: Boolean(leadData.emailOptIn),
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
@@ -408,8 +434,6 @@ export async function updateLeadStageInCloud(
 export async function saveLeadDraftInCloud(
   uid: string,
   leadId: string,
-  nextStage: LeadStage,
-  nextContactedIso: string,
   draft: SavedDraft
 ): Promise<void> {
   const safeId = sanitizeFirestoreId(leadId);
@@ -418,8 +442,7 @@ export async function saveLeadDraftInCloud(
 
   try {
     await updateDoc(doc(db, 'workspaces', uid, 'leads', safeId), {
-      stage: normalizeStage(nextStage),
-      lastContactedDate: clampString(nextContactedIso, 40, nowIso),
+      followUpStatus: 'draft_ready',
       hasDraft: true,
       draftSubject: clampString(draft.subject, 300, ''),
       draftMessage: clampRawText(draft.message, 4000, ''),
@@ -430,6 +453,81 @@ export async function saveLeadDraftInCloud(
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, leadPath);
+  }
+}
+
+export async function updateLeadFollowUpPlanInCloud(
+  uid: string,
+  leadId: string,
+  status: 'pending' | 'draft_ready' | 'contacted' | 'replied' | 'booked' | 'closed',
+  stage: LeadStage,
+  nextFollowUpAt: string
+): Promise<void> {
+  const safeId = sanitizeFirestoreId(leadId);
+  const leadPath = `workspaces/${uid}/leads/${safeId}`;
+  try {
+    await updateDoc(doc(db, 'workspaces', uid, 'leads', safeId), {
+      followUpStatus: status,
+      stage: normalizeStage(stage),
+      nextFollowUpAt: clampString(nextFollowUpAt, 40, ''),
+      ...(['contacted', 'replied', 'booked'].includes(status)
+        ? { lastContactedDate: new Date().toISOString() }
+        : {}),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, leadPath);
+    throw error;
+  }
+}
+
+export async function updateLeadAutomationSettingsInCloud(
+  uid: string,
+  leadId: string,
+  settings: {
+    enabled: boolean;
+    paused: boolean;
+    channel: AutomationChannel;
+    whatsappOptIn: boolean;
+    emailOptIn: boolean;
+  }
+): Promise<void> {
+  const safeId = sanitizeFirestoreId(leadId);
+  const leadPath = `workspaces/${uid}/leads/${safeId}`;
+  try {
+    await updateDoc(doc(db, 'workspaces', uid, 'leads', safeId), {
+      automationEnabled: settings.enabled,
+      automationPaused: settings.paused,
+      automationChannel: settings.channel,
+      whatsappOptIn: settings.whatsappOptIn,
+      emailOptIn: settings.emailOptIn,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, leadPath);
+    throw error;
+  }
+}
+
+export async function recordLeadRecoveryOutcomeInCloud(
+  uid: string,
+  leadId: string,
+  outcome: 'recovered' | 'not_recovered',
+  recoveredRevenue: number
+): Promise<void> {
+  const safeId = sanitizeFirestoreId(leadId);
+  const leadPath = `workspaces/${uid}/leads/${safeId}`;
+  try {
+    await updateDoc(doc(db, 'workspaces', uid, 'leads', safeId), {
+      recoveryOutcome: outcome,
+      recoveredRevenue: clampNumber(recoveredRevenue, 0, 100000000, 0),
+      recoveryRecordedAt: new Date().toISOString(),
+      stage: outcome === 'recovered' ? LeadStage.Won : LeadStage.Lost,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, leadPath);
+    throw error;
   }
 }
 

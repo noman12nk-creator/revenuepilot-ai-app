@@ -6,6 +6,13 @@ import {
   OpportunityItem,
 } from '../types';
 
+export function toLocalDateKey(date: Date = new Date()): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
 export function daysBetween(isoDate: string, now: Date = new Date()): number {
   const parsed = new Date(isoDate);
   if (Number.isNaN(parsed.getTime())) return 0;
@@ -40,6 +47,13 @@ export function detectRevenueOpportunities(leads: Lead[]): OpportunityItem[] {
   const items: OpportunityItem[] = [];
 
   for (const lead of leads) {
+    if (lead.followUpStatus === 'booked' || lead.followUpStatus === 'closed') {
+      continue;
+    }
+    const scheduledDate = lead.nextFollowUpAt?.slice(0, 10);
+    if (scheduledDate && scheduledDate > toLocalDateKey(now)) {
+      continue;
+    }
     const daysSinceContact = daysBetween(lead.lastContactedAt, now);
 
     // 1. Stalled Quotes (>= 2 days since quote / last contact)
@@ -164,9 +178,10 @@ export function computeDashboardMetrics(
 
   const openPipelineLeads = leads.filter(
     (l) =>
-      l.stage === LeadStage.New ||
-      l.stage === LeadStage.Contacted ||
-      l.stage === LeadStage.Quoted
+      (l.stage === LeadStage.New ||
+        l.stage === LeadStage.Contacted ||
+        l.stage === LeadStage.Quoted) &&
+      !['booked', 'closed'].includes(l.followUpStatus || 'pending')
   );
   const openPipelineValue = openPipelineLeads.reduce(
     (sum, l) => sum + l.estimatedValue,
@@ -249,9 +264,10 @@ export function buildRevenueSeries(
       if (lead.stage === LeadStage.Won) {
         buckets[bucketIdx].wonRevenue += lead.estimatedValue;
       } else if (
-        lead.stage === LeadStage.New ||
-        lead.stage === LeadStage.Contacted ||
-        lead.stage === LeadStage.Quoted
+        (lead.stage === LeadStage.New ||
+          lead.stage === LeadStage.Contacted ||
+          lead.stage === LeadStage.Quoted) &&
+        !['booked', 'closed'].includes(lead.followUpStatus || 'pending')
       ) {
         buckets[bucketIdx].recoverablePipeline += lead.estimatedValue;
       }
@@ -293,9 +309,10 @@ export function buildRevenueSeries(
     if (lead.stage === LeadStage.Won) {
       bucket.wonRevenue += lead.estimatedValue;
     } else if (
-      lead.stage === LeadStage.New ||
-      lead.stage === LeadStage.Contacted ||
-      lead.stage === LeadStage.Quoted
+      (lead.stage === LeadStage.New ||
+        lead.stage === LeadStage.Contacted ||
+        lead.stage === LeadStage.Quoted) &&
+      !['booked', 'closed'].includes(lead.followUpStatus || 'pending')
     ) {
       bucket.recoverablePipeline += lead.estimatedValue;
     }
@@ -322,6 +339,10 @@ export function exportLeadsToCsv(leads: Lead[], businessName: string): void {
     'Last Contacted',
     'Last Service Date',
     'Recurring Cycle Days',
+    'Follow-up Status',
+    'Next Follow-up Date',
+    'Recovery Outcome',
+    'Actual Recovered Revenue',
     'Data Type',
     'Notes',
   ];
@@ -347,6 +368,10 @@ export function exportLeadsToCsv(leads: Lead[], businessName: string): void {
       lead.lastContactedAt.slice(0, 10),
       lead.lastServiceDate ? lead.lastServiceDate.slice(0, 10) : '',
       lead.recurringIntervalDays ?? '',
+      lead.followUpStatus ?? 'pending',
+      lead.nextFollowUpAt ?? '',
+      lead.recoveryOutcome ?? '',
+      lead.recoveredRevenue ?? 0,
       lead.isSample ? 'Sample' : 'Custom',
       lead.notes,
     ]

@@ -17,7 +17,9 @@ import { formatCurrency } from '../utils/analytics';
 
 interface OpportunitiesViewProps {
   settings: BusinessSettings;
+  leads: Lead[];
   opportunities: OpportunityItem[];
+  onRecordRecoveryOutcome: (leadId: string, outcome: 'recovered' | 'not_recovered', amount?: number) => void;
   aiStrategySummary: string | null;
   aiScanLoading: boolean;
   aiScanError: string | null;
@@ -30,7 +32,9 @@ type FilterKey = 'all' | OpportunityCategory;
 
 export const OpportunitiesView: React.FC<OpportunitiesViewProps> = ({
   settings,
+  leads,
   opportunities,
+  onRecordRecoveryOutcome,
   aiStrategySummary,
   aiScanLoading,
   aiScanError,
@@ -40,6 +44,7 @@ export const OpportunitiesView: React.FC<OpportunitiesViewProps> = ({
 }) => {
   const [filter, setFilter] = useState<FilterKey>('all');
   const [markedIds, setMarkedIds] = useState<Record<string, boolean>>({});
+  const recoveredRevenue = useMemo(() => leads.reduce((sum, lead) => sum + (lead.recoveryOutcome === 'recovered' ? (lead.recoveredRevenue ?? 0) : 0), 0), [leads]);
 
   const filtered = useMemo(() => {
     if (filter === 'all') return opportunities;
@@ -113,7 +118,12 @@ export const OpportunitiesView: React.FC<OpportunitiesViewProps> = ({
       </div>
 
       {/* Summary Strip */}
-      <section className="bg-white border border-slate-200 rounded-xl grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-slate-200">
+      <section className="bg-white border border-slate-200 rounded-xl grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200">
+        <div className="p-5">
+          <p className="text-xs font-medium text-slate-500">Actual Recovered Revenue</p>
+          <p className="mt-1.5 font-mono tabular-nums text-2xl font-semibold text-emerald-700">{formatCurrency(recoveredRevenue, settings)}</p>
+          <p className="mt-1 text-xs text-slate-500">Recorded from recovered customers</p>
+        </div>
         <div className="p-5">
           <p className="text-xs font-medium text-slate-500">
             Total Recoverable Revenue
@@ -285,7 +295,16 @@ export const OpportunitiesView: React.FC<OpportunitiesViewProps> = ({
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button type="button" onClick={() => {
+                      const raw = window.prompt('Enter the actual revenue recovered:', String(item.lead.estimatedValue));
+                      if (raw === null) return;
+                      if (!raw.trim()) { window.alert('Enter the actual recovered amount.'); return; }
+                      const amount = Number(raw);
+                      if (!Number.isFinite(amount) || amount < 0) { window.alert('Enter a valid amount of 0 or more.'); return; }
+                      onRecordRecoveryOutcome(item.lead.id, 'recovered', amount);
+                    }} className="min-h-[40px] px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium rounded-lg whitespace-nowrap">Mark Recovered</button>
+                    <button type="button" onClick={() => { if (window.confirm('Mark this opportunity as not recovered?')) onRecordRecoveryOutcome(item.lead.id, 'not_recovered', 0); }} className="min-h-[40px] px-3 py-2 border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-medium rounded-lg whitespace-nowrap">Not Recovered</button>
                     <button
                       type="button"
                       onClick={() => handleMarkContacted(item.lead.id)}

@@ -144,6 +144,16 @@ service cloud.firestore {
           'notes',
           'lostReason',
           'isSample',
+          'recoveryOutcome',
+          'recoveredRevenue',
+          'recoveryRecordedAt',
+          'followUpStatus',
+          'nextFollowUpAt',
+          'automationEnabled',
+          'automationPaused',
+          'automationChannel',
+          'whatsappOptIn',
+          'emailOptIn',
           'hasDraft',
           'draftSubject',
           'draftMessage',
@@ -173,6 +183,16 @@ service cloud.firestore {
         data.notes is string && data.notes.size() <= 2000 &&
         data.lostReason is string && data.lostReason.size() <= 300 &&
         data.isSample is bool &&
+        (!('recoveryOutcome' in data) || data.recoveryOutcome == '' || data.recoveryOutcome == 'recovered' || data.recoveryOutcome == 'not_recovered') &&
+        (!('recoveredRevenue' in data) || (data.recoveredRevenue is number && data.recoveredRevenue >= 0 && data.recoveredRevenue <= 100000000)) &&
+        (!('recoveryRecordedAt' in data) || (data.recoveryRecordedAt is string && data.recoveryRecordedAt.size() <= 40)) &&
+        (!('followUpStatus' in data) || data.followUpStatus == 'pending' || data.followUpStatus == 'draft_ready' || data.followUpStatus == 'contacted' || data.followUpStatus == 'replied' || data.followUpStatus == 'booked' || data.followUpStatus == 'closed') &&
+        (!('nextFollowUpAt' in data) || (data.nextFollowUpAt is string && data.nextFollowUpAt.size() <= 40)) &&
+        (!('automationEnabled' in data) || data.automationEnabled is bool) &&
+        (!('automationPaused' in data) || data.automationPaused is bool) &&
+        (!('automationChannel' in data) || data.automationChannel == 'whatsapp' || data.automationChannel == 'email') &&
+        (!('whatsappOptIn' in data) || data.whatsappOptIn is bool) &&
+        (!('emailOptIn' in data) || data.emailOptIn is bool) &&
         data.hasDraft is bool &&
         data.draftSubject is string && data.draftSubject.size() <= 300 &&
         data.draftMessage is string && data.draftMessage.size() <= 4000 &&
@@ -273,19 +293,43 @@ service cloud.firestore {
               'lastServiceDate',
               'updatedAt'
             ]) ||
-            // Action 2: Save AI Follow-Up Draft & Mark Contacted
+            // Action 2: Save an AI Follow-Up Draft without recording contact
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'stage',
-              'lastContactedDate',
               'hasDraft',
               'draftSubject',
               'draftMessage',
               'draftLanguage',
               'draftChannel',
               'draftSavedDate',
+              'followUpStatus',
               'updatedAt'
             ]) ||
-            // Action 3: Edit Full Customer Lead Details via LeadModal
+            // Action 3: Record an actual revenue recovery outcome
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'stage',
+              'recoveryOutcome',
+              'recoveredRevenue',
+              'recoveryRecordedAt',
+              'updatedAt'
+            ]) ||
+            // Action 4: Schedule or update a follow-up plan
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'stage',
+              'followUpStatus',
+              'nextFollowUpAt',
+              'lastContactedDate',
+              'updatedAt'
+            ]) ||
+            // Action 5: Edit Full Customer Lead Details via LeadModal
+            // Action 6: Change explicit channel consent and automation preferences
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'automationEnabled',
+              'automationPaused',
+              'automationChannel',
+              'whatsappOptIn',
+              'emailOptIn',
+              'updatedAt'
+            ]) ||
             incoming().diff(existing()).affectedKeys().hasOnly([
               'name',
               'phone',
@@ -301,6 +345,16 @@ service cloud.firestore {
               'notes',
               'lostReason',
               'isSample',
+              'recoveryOutcome',
+              'recoveredRevenue',
+              'recoveryRecordedAt',
+              'followUpStatus',
+              'nextFollowUpAt',
+              'automationEnabled',
+              'automationPaused',
+              'automationChannel',
+              'whatsappOptIn',
+              'emailOptIn',
               'updatedAt'
             ])
           ) &&

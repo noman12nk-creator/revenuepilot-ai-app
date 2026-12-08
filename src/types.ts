@@ -47,6 +47,9 @@ export interface SavedDraft {
   savedAt: string;
 }
 
+export type FollowUpStatus = 'pending' | 'draft_ready' | 'contacted' | 'replied' | 'booked' | 'closed';
+export type AutomationChannel = 'whatsapp' | 'email';
+
 export interface Lead {
   id: string;
   name: string;
@@ -65,6 +68,19 @@ export interface Lead {
   lostReason?: string;
   isSample?: boolean;
   lastDraft?: SavedDraft;
+  recoveryOutcome?: 'recovered' | 'not_recovered';
+  recoveredRevenue?: number;
+  recoveryRecordedAt?: string;
+  followUpStatus?: FollowUpStatus;
+  nextFollowUpAt?: string;
+  automationEnabled?: boolean;
+  automationPaused?: boolean;
+  automationChannel?: AutomationChannel;
+  whatsappOptIn?: boolean;
+  emailOptIn?: boolean;
+  automationLastSentAt?: string;
+  automationLastAttemptAt?: string;
+  automationLastError?: string;
 }
 
 export type OpportunityCategory =

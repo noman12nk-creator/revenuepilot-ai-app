@@ -9,15 +9,18 @@ import {
 } from 'lucide-react';
 import { SUPPORTED_LANGUAGES } from '../data/samplePresets';
 import { generateFollowUpMessage } from '../services/aiService';
-import { BusinessSettings, Lead, LeadStage, SavedDraft } from '../types';
-import { formatCurrency, formatRelativeDays } from '../utils/analytics';
+import { AutomationChannel, BusinessSettings, FollowUpStatus, Lead, LeadStage, SavedDraft } from '../types';
+import { formatCurrency, formatRelativeDays, toLocalDateKey } from '../utils/analytics';
 
 interface FollowUpViewProps {
   settings: BusinessSettings;
   leads: Lead[];
   initialLeadId: string | null;
   initialGoal?: string;
-  onSaveDraftAndLogContact: (leadId: string, draft: SavedDraft) => void;
+  onSaveDraft: (leadId: string, draft: SavedDraft) => void;
+  onUpdateFollowUpPlan: (leadId: string, status: FollowUpStatus, nextFollowUpAt: string) => void;
+  onUpdateAutomationSettings: (leadId: string, settings: { enabled: boolean; paused: boolean; channel: AutomationChannel; whatsappOptIn: boolean; emailOptIn: boolean }) => void;
+  onRecordRecoveryOutcome: (leadId: string, outcome: 'recovered' | 'not_recovered', recoveredRevenue?: number) => void;
   onAddLead: () => void;
 }
 
@@ -35,7 +38,10 @@ export const FollowUpView: React.FC<FollowUpViewProps> = ({
   leads,
   initialLeadId,
   initialGoal,
-  onSaveDraftAndLogContact,
+  onSaveDraft,
+  onUpdateFollowUpPlan,
+  onUpdateAutomationSettings,
+  onRecordRecoveryOutcome,
   onAddLead,
 }) => {
   const [selectedLeadId, setSelectedLeadId] = useState<string>(
@@ -55,15 +61,30 @@ export const FollowUpView: React.FC<FollowUpViewProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<boolean>(false);
   const [savedNotice, setSavedNotice] = useState<boolean>(false);
+  const [followUpStatus, setFollowUpStatus] = useState<FollowUpStatus>(leads[0]?.followUpStatus || 'pending');
+  const [nextFollowUpAt, setNextFollowUpAt] = useState<string>(leads[0]?.nextFollowUpAt?.slice(0, 10) || '');
 
   // Quick recipient fields when workspace has 0 saved leads
   const [quickName, setQuickName] = useState<string>('');
   const [quickService, setQuickService] = useState<string>('');
   const [quickValue, setQuickValue] = useState<string>('');
 
+  const todayDate = toLocalDateKey();
+
   const selectedLead = useMemo(
     () => leads.find((l) => l.id === selectedLeadId) || leads[0] || null,
     [leads, selectedLeadId]
+  );
+
+  const dueLeads = useMemo(
+    () => leads
+      .filter((lead) =>
+        lead.nextFollowUpAt &&
+        lead.nextFollowUpAt.slice(0, 10) <= todayDate &&
+        !['booked', 'closed'].includes(lead.followUpStatus || 'pending')
+      )
+      .sort((a, b) => (a.nextFollowUpAt || '').localeCompare(b.nextFollowUpAt || '')),
+    [leads, todayDate]
   );
 
   const effectiveLead: Lead | null = useMemo(() => {
@@ -104,6 +125,8 @@ export const FollowUpView: React.FC<FollowUpViewProps> = ({
   const selectedId = selectedLead?.id || '';
   useEffect(() => {
     if (!selectedLead) return;
+    setFollowUpStatus(selectedLead.followUpStatus || 'pending');
+    setNextFollowUpAt(selectedLead.nextFollowUpAt?.slice(0, 10) || '');
     setError(null);
     setCopied(false);
     setSavedNotice(false);
@@ -195,9 +218,60 @@ export const FollowUpView: React.FC<FollowUpViewProps> = ({
     }
   };
 
-  const handleSaveAndMarkContacted = () => {
+  const canOpenChannel = channel === 'Email'
+    ? Boolean(effectiveLead?.email)
+    : Boolean(effectiveLead?.phone);
+
+  const handleOpenChannel = () => {
+    if (!effectiveLead || !messageBody.trim()) return;
+
+    if (channel === 'Email' && effectiveLead.email) {
+      const mailto = `mailto:${effectiveLead.email.trim()}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(messageBody)}`;
+      window.location.href = mailto;
+      return;
+    }
+
+    const phone = (effectiveLead.phone || '').replace(/[^\d]/g, '');
+    if (!phone) return;
+
+    if (channel === 'Call Script') {
+      window.location.href = `tel:${phone}`;
+      return;
+    }
+
+    const whatsappUrl = `https://wa.me/${phone}?text=${encodeURIComponent(messageBody)}`;
+    window.open(whatsappUrl, '_blank', 'noopener,noreferrer');
+  };
+
+  const handleRecordActualRevenue = () => {
+    if (!selectedLead) return;
+    const rawAmount = window.prompt(
+      'Enter the actual revenue recovered (not the estimated pipeline value):',
+      String(selectedLead.estimatedValue)
+    );
+    if (rawAmount === null) return;
+    if (!rawAmount.trim()) {
+      window.alert('Please enter the actual recovered amount.');
+      return;
+    }
+    const amount = Number(rawAmount.trim());
+    if (!Number.isFinite(amount) || amount < 0) {
+      window.alert('Please enter a valid amount greater than or equal to zero.');
+      return;
+    }
+    onRecordRecoveryOutcome(selectedLead.id, 'recovered', amount);
+  };
+
+  const handleMarkBookingNotRecovered = () => {
+    if (!selectedLead) return;
+    if (window.confirm('Mark this booking as not recovered?')) {
+      onRecordRecoveryOutcome(selectedLead.id, 'not_recovered', 0);
+    }
+  };
+
+  const handleSaveDraft = () => {
     if (!selectedLead || !messageBody.trim()) return;
-    onSaveDraftAndLogContact(selectedLead.id, {
+    onSaveDraft(selectedLead.id, {
       subject: subject.trim(),
       message: messageBody,
       language,
@@ -222,13 +296,13 @@ export const FollowUpView: React.FC<FollowUpViewProps> = ({
             AI Follow-Up Studio
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Generate personalized messages in 10 languages, edit freely, and copy when ready
+            Generate personalized messages, review them, or enable consent-based scheduled follow-ups per customer
           </p>
         </div>
 
         <div className="inline-flex items-center gap-2 text-xs text-slate-600 bg-white border border-slate-200 rounded-lg px-3.5 py-2">
           <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-          <span>Manual review mode — messages never send automatically</span>
+          <span>Manual drafts + consent-based scheduled delivery</span>
         </div>
       </div>
 
@@ -251,6 +325,115 @@ export const FollowUpView: React.FC<FollowUpViewProps> = ({
             <span>Add Customer Lead</span>
           </button>
         </div>
+      )}
+
+      {selectedLead && (
+        <section className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900">Follow-up tracker</h2>
+              <p className="mt-1 text-xs text-slate-500">Set the next follow-up date and keep the customer journey status accurate.</p>
+            </div>
+            <div className="flex flex-wrap gap-2 text-xs">
+              <span className="rounded-full bg-rose-50 px-3 py-1 text-rose-700">{leads.filter((l) => l.nextFollowUpAt && l.nextFollowUpAt.slice(0, 10) < todayDate && !['booked', 'closed'].includes(l.followUpStatus || 'pending')).length} overdue</span>
+              <span className="rounded-full bg-amber-50 px-3 py-1 text-amber-700">{dueLeads.filter((lead) => lead.nextFollowUpAt?.slice(0, 10) === todayDate).length} due today</span>
+            </div>
+          </div>
+          {selectedLead?.stage === LeadStage.Won && !selectedLead.recoveryOutcome && (
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-semibold text-emerald-900">Booking marked as won</p>
+                <p className="mt-1 text-xs text-emerald-800">Record the actual amount recovered so RevenuePilot can measure real results.</p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={handleRecordActualRevenue} className="min-h-9 rounded-lg bg-emerald-800 px-3 py-2 text-xs font-semibold text-white">
+                  Record actual revenue
+                </button>
+                <button type="button" onClick={handleMarkBookingNotRecovered} className="min-h-9 rounded-lg border border-emerald-300 bg-white px-3 py-2 text-xs font-semibold text-emerald-900">
+                  Not recovered
+                </button>
+              </div>
+            </div>
+          )}
+          {selectedLead?.recoveryOutcome === 'recovered' && (
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-900">
+              Actual recovered revenue recorded: <strong>{formatCurrency(selectedLead.recoveredRevenue || 0, {
+                currencyCode: settings.currencyCode,
+                currencySymbol: settings.currencySymbol,
+              })}</strong>
+            </div>
+          )}
+          {dueLeads.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-xs font-semibold text-slate-600">Due follow-up queue</p>
+              <div className="flex flex-wrap gap-2">
+                {dueLeads.slice(0, 8).map((lead) => (
+                  <button
+                    key={lead.id}
+                    type="button"
+                    onClick={() => setSelectedLeadId(lead.id)}
+                    className={`rounded-lg border px-3 py-2 text-left text-xs transition-colors ${selectedLeadId === lead.id ? 'border-emerald-400 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300'}`}
+                  >
+                    <span className="block font-semibold">{lead.name}</span>
+                    <span className="mt-0.5 block opacity-75">{lead.nextFollowUpAt?.slice(0, 10)}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          <div className="rounded-xl border border-slate-200 p-4 space-y-3">
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900">Scheduled automation</h3>
+              <p className="mt-1 text-xs text-slate-500">Only sends when enabled, due, and explicitly opted in. Active subscription and provider setup are also required.</p>
+            </div>
+            <label className="flex items-center gap-2 text-xs text-slate-700">
+              <input type="checkbox" checked={Boolean(selectedLead.automationEnabled)} onChange={(e) => onUpdateAutomationSettings(selectedLead.id, { enabled: e.target.checked, paused: Boolean(selectedLead.automationPaused), channel: selectedLead.automationChannel || 'whatsapp', whatsappOptIn: Boolean(selectedLead.whatsappOptIn), emailOptIn: Boolean(selectedLead.emailOptIn) })} />
+              Enable scheduled follow-ups
+            </label>
+            <label className="flex items-center gap-2 text-xs text-slate-700">
+              <input type="checkbox" checked={Boolean(selectedLead.automationPaused)} onChange={(e) => onUpdateAutomationSettings(selectedLead.id, { enabled: Boolean(selectedLead.automationEnabled), paused: e.target.checked, channel: selectedLead.automationChannel || 'whatsapp', whatsappOptIn: Boolean(selectedLead.whatsappOptIn), emailOptIn: Boolean(selectedLead.emailOptIn) })} />
+              Pause automation
+            </label>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Channel</label>
+              <select value={selectedLead.automationChannel || 'whatsapp'} onChange={(e) => onUpdateAutomationSettings(selectedLead.id, { enabled: Boolean(selectedLead.automationEnabled), paused: Boolean(selectedLead.automationPaused), channel: e.target.value as AutomationChannel, whatsappOptIn: Boolean(selectedLead.whatsappOptIn), emailOptIn: Boolean(selectedLead.emailOptIn) })} className="h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-xs">
+                <option value="whatsapp">WhatsApp</option>
+                <option value="email">Email</option>
+              </select>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <label className="flex items-start gap-2 text-xs text-slate-700">
+                <input type="checkbox" checked={Boolean(selectedLead.whatsappOptIn)} onChange={(e) => onUpdateAutomationSettings(selectedLead.id, { enabled: Boolean(selectedLead.automationEnabled), paused: Boolean(selectedLead.automationPaused), channel: selectedLead.automationChannel || 'whatsapp', whatsappOptIn: e.target.checked, emailOptIn: Boolean(selectedLead.emailOptIn) })} className="mt-0.5" />
+                Customer has opted in to WhatsApp
+              </label>
+              <label className="flex items-start gap-2 text-xs text-slate-700">
+                <input type="checkbox" checked={Boolean(selectedLead.emailOptIn)} onChange={(e) => onUpdateAutomationSettings(selectedLead.id, { enabled: Boolean(selectedLead.automationEnabled), paused: Boolean(selectedLead.automationPaused), channel: selectedLead.automationChannel || 'whatsapp', whatsappOptIn: Boolean(selectedLead.whatsappOptIn), emailOptIn: e.target.checked })} className="mt-0.5" />
+                Customer has opted in to email
+              </label>
+            </div>
+            {selectedLead.automationEnabled && !selectedLead.automationPaused && !(selectedLead.automationChannel === 'email' ? selectedLead.emailOptIn && selectedLead.email : selectedLead.whatsappOptIn && /^\+[1-9]\d{7,14}$/.test(selectedLead.phone.replace(/[^\d+]/g, ''))) && (
+              <p className="text-xs text-amber-700">Not ready to send: confirm channel consent and a valid destination.</p>
+            )}
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-3 items-end">
+            <div>
+              <label htmlFor="follow-up-status" className="block text-xs font-medium text-slate-600 mb-1.5">Customer status</label>
+              <select id="follow-up-status" value={followUpStatus} onChange={(e) => setFollowUpStatus(e.target.value as FollowUpStatus)} className="w-full h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm">
+                <option value="pending">Pending follow-up</option>
+                <option value="draft_ready">Draft prepared</option>
+                <option value="contacted">Message sent / contacted</option>
+                <option value="replied">Customer replied</option>
+                <option value="booked">Booking confirmed</option>
+                <option value="closed">Closed / no further action</option>
+              </select>
+            </div>
+            <div>
+              <label htmlFor="next-follow-up-date" className="block text-xs font-medium text-slate-600 mb-1.5">Next follow-up date</label>
+              <input id="next-follow-up-date" type="date" value={nextFollowUpAt} onChange={(e) => setNextFollowUpAt(e.target.value)} className="w-full h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm" />
+            </div>
+            <button type="button" onClick={() => onUpdateFollowUpPlan(selectedLead.id, followUpStatus, nextFollowUpAt)} className="min-h-10 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700">Save plan</button>
+          </div>
+        </section>
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -543,13 +726,22 @@ export const FollowUpView: React.FC<FollowUpViewProps> = ({
               {selectedLead && (
                 <button
                   type="button"
-                  onClick={handleSaveAndMarkContacted}
+                  onClick={handleSaveDraft}
                   disabled={!messageBody.trim()}
                   className="min-h-[42px] px-4 py-2 border border-slate-200 hover:border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-medium rounded-lg transition-colors whitespace-nowrap disabled:opacity-50"
                 >
-                  {savedNotice ? 'Saved & Logged Contact' : 'Save Draft & Log Contact'}
+                  {savedNotice ? 'Draft Saved' : 'Save Draft'}
                 </button>
               )}
+
+              <button
+                type="button"
+                onClick={handleOpenChannel}
+                disabled={!canOpenChannel || !messageBody.trim()}
+                className="min-h-[42px] px-4 py-2 border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-medium rounded-lg transition-colors whitespace-nowrap disabled:opacity-50"
+              >
+                {channel === 'Email' ? 'Open Email Draft' : channel === 'Call Script' ? 'Call Customer' : 'Open WhatsApp'}
+              </button>
 
               <button
                 type="button"

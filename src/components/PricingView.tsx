@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { auth } from '../lib/firebase';
 import {
   ArrowLeft,
   ArrowRight,
@@ -8,13 +9,6 @@ import {
 } from 'lucide-react';
 
 type SubscriptionPlanInterval = 'monthly' | 'annual';
-
-const POLAR_CHECKOUT_URLS: Record<SubscriptionPlanInterval, string> = {
-  monthly:
-    'https://buy.polar.sh/polar_cl_4XvAhYKFJeSHDzk9gYrO1PnAMc8NijjoS1YjW1XJ4Vx',
-  annual:
-    'https://buy.polar.sh/polar_cl_018wvce7Fke1k4KQWYsq7eEKd2qLIViUjTZFH2YQhfm',
-};
 
 interface PricingViewProps {
   userEmail?: string | null;
@@ -26,10 +20,10 @@ interface PricingViewProps {
 
 const PLAN_FEATURES = [
   'Private Cloud Firestore lead and quote pipeline with multi-device sync',
-  'Automated detection of 48-hour stalled quotes and unanswered inquiries',
-  'Recurring customer service interval tracking and overdue repeat alerts',
+  'Automatic in-app detection of 48-hour stalled quotes and unanswered inquiries',
+  'Recurring customer service interval tracking with in-app overdue signals',
   'AI Follow-Up Studio in 10 languages for WhatsApp, SMS, email, and calls',
-  'Live AI Daily Business Briefings with concrete next-30-minute priorities',
+  'On-demand AI Daily Business Briefings with concrete next-30-minute priorities',
   'AI Business Advisor conversion playbooks and one-click CSV lead export',
 ];
 
@@ -38,8 +32,8 @@ const CAPABILITY_BLOCKS = [
     number: '01.',
     title: 'Automated Stalled Quote & Repeat Cycle Detection',
     description:
-      'RevenuePilot AI monitors inquiry dates, quote ages, and completed job cycles automatically so undecided estimates and overdue repeat clients surface before revenue slips away.',
-    metric: '48-hour stalled quote & repeat cycle alerts',
+      'RevenuePilot AI scans saved inquiry dates, quote ages, and completed job cycles when your workspace loads, surfacing undecided estimates and overdue repeat customers in one place.',
+    metric: '48-hour stalled quote & repeat-cycle signals',
     spanClass: 'lg:col-span-7',
   },
   {
@@ -78,7 +72,7 @@ const FAQ_ITEMS = [
   {
     question: 'Do I need to sign in before viewing plans or starting checkout?',
     answer:
-      'The pricing page is designed to be publicly accessible. You can select either plan and continue to its Polar hosted checkout page without signing in first.',
+      'You can view plans publicly, but you must sign in before checkout. RevenuePilot links the subscription to your signed-in workspace so AI access can be managed securely.',
   },
   {
     question: 'How are billing, taxes, and invoices handled?',
@@ -99,6 +93,55 @@ const PricingView: React.FC<PricingViewProps> = ({
 }) => {
   const [loadingPlan, setLoadingPlan] =
     useState<SubscriptionPlanInterval | null>(null);
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
+  const [billingStatus, setBillingStatus] = useState<{
+    status: string;
+    plan: string | null;
+    entitled: boolean;
+    currentPeriodEnd: string | null;
+    cancelAtPeriodEnd: boolean;
+    customerId?: string | null;
+  } | null>(null);
+  const [portalLoading, setPortalLoading] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadBillingStatus = async () => {
+      const currentUser = auth.currentUser;
+      if (!currentUser) {
+        setBillingStatus(null);
+        return;
+      }
+
+      const checkoutReturned = new URLSearchParams(window.location.search).has('checkout_id');
+      const attempts = checkoutReturned ? 15 : 1;
+      for (let attempt = 0; attempt < attempts && !cancelled; attempt += 1) {
+        try {
+          const token = await currentUser.getIdToken();
+          const response = await fetch('/api/billing/status', {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          if (response.ok) {
+            const status = await response.json();
+            if (!cancelled) setBillingStatus(status);
+            if (status.entitled || !checkoutReturned) break;
+          }
+        } catch {
+          if (!checkoutReturned) {
+            if (!cancelled) setBillingStatus(null);
+            break;
+          }
+        }
+        if (attempt < attempts - 1 && !cancelled) {
+          await new Promise((resolve) => window.setTimeout(resolve, 2000));
+        }
+      }
+    };
+    void loadBillingStatus();
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated]);
 
   const handleHomeLinkClick = (
     e: React.MouseEvent<HTMLAnchorElement>
@@ -115,9 +158,62 @@ const PricingView: React.FC<PricingViewProps> = ({
     }
   };
 
-  const handleSelectPlan = (plan: SubscriptionPlanInterval) => {
+  const handleSelectPlan = async (plan: SubscriptionPlanInterval) => {
+    if (billingStatus?.entitled) {
+      setCheckoutError('Your workspace already has an active plan. Use Manage billing to update it.');
+      return;
+    }
+    const currentUser = auth.currentUser;
+    if (!isAuthenticated || !currentUser) {
+      window.location.assign('/login');
+      return;
+    }
     setLoadingPlan(plan);
-    window.location.assign(POLAR_CHECKOUT_URLS[plan]);
+    setCheckoutError(null);
+    try {
+      const token = await currentUser.getIdToken(true);
+      const response = await fetch('/api/billing/checkout', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ plan }),
+      });
+      const result = await response.json();
+      if (!response.ok || typeof result.url !== 'string') {
+        throw new Error(result.error || 'Could not start checkout.');
+      }
+      window.location.assign(result.url);
+    } catch (error) {
+      setCheckoutError(error instanceof Error ? error.message : 'Could not start checkout.');
+      setLoadingPlan(null);
+    }
+  };
+
+  const handleManageBilling = async () => {
+    const currentUser = auth.currentUser;
+    if (!currentUser) {
+      window.location.assign('/login');
+      return;
+    }
+    setPortalLoading(true);
+    setCheckoutError(null);
+    try {
+      const token = await currentUser.getIdToken(true);
+      const response = await fetch('/api/billing/portal', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const result = await response.json();
+      if (!response.ok || typeof result.url !== 'string') {
+        throw new Error(result.error || 'Could not open billing management.');
+      }
+      window.location.assign(result.url);
+    } catch (error) {
+      setCheckoutError(error instanceof Error ? error.message : 'Could not open billing management.');
+      setPortalLoading(false);
+    }
   };
 
   return (
@@ -187,6 +283,32 @@ const PricingView: React.FC<PricingViewProps> = ({
           </div>
         </div>
       </header>
+
+      {checkoutError && (
+        <div role="alert" className="max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-5">
+          <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            {checkoutError}
+          </div>
+        </div>
+      )}
+
+      {billingStatus && (billingStatus.entitled || billingStatus.customerId) && (
+        <section className="max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-5">
+          <div className={`rounded-xl border p-4 flex flex-wrap items-center justify-between gap-3 ${billingStatus.entitled ? "border-emerald-200 bg-emerald-50" : "border-amber-200 bg-amber-50"}`}>
+            <div>
+              <p className={`text-sm font-semibold ${billingStatus.entitled ? "text-emerald-900" : "text-amber-900"}`}>{billingStatus.entitled ? "Subscription active" : `Subscription status: ${billingStatus.status}`}</p>
+              <p className={`mt-1 text-xs ${billingStatus.entitled ? "text-emerald-800" : "text-amber-800"}`}>
+                {billingStatus.plan === 'annual' ? 'Annual plan' : billingStatus.plan === 'monthly' ? 'Monthly plan' : 'RevenuePilot plan'}
+                {billingStatus.currentPeriodEnd ? ` · Current period ends ${new Date(billingStatus.currentPeriodEnd).toLocaleDateString()}` : ''}
+                {billingStatus.cancelAtPeriodEnd ? ' · Scheduled to cancel at period end' : ''}
+              </p>
+            </div>
+            <button type="button" onClick={handleManageBilling} disabled={portalLoading} className={`min-h-10 rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-60 ${billingStatus.entitled ? "bg-emerald-800" : "bg-amber-700"}`}>
+              {portalLoading ? 'Opening...' : 'Manage billing'}
+            </button>
+          </div>
+        </section>
+      )}
 
       <main className="flex-1">
         <section
@@ -258,14 +380,14 @@ const PricingView: React.FC<PricingViewProps> = ({
               <div className="mt-8 pt-6 border-t border-slate-100">
                 <button
                   type="button"
-                  disabled={loadingPlan !== null}
+                  disabled={loadingPlan !== null || billingStatus?.entitled === true}
                   onClick={() => handleSelectPlan('monthly')}
                   className="w-full min-h-[46px] px-5 py-2.5 bg-[#0B192C] hover:bg-slate-800 disabled:opacity-60 text-white text-sm font-semibold rounded-lg inline-flex items-center justify-center gap-2"
                 >
                   <span>
                     {loadingPlan === 'monthly'
                       ? 'Opening Checkout...'
-                      : 'Subscribe Monthly — $19/mo'}
+                      : billingStatus?.entitled ? 'Plan Active — Manage Billing' : auth.currentUser ? 'Subscribe Monthly — $19/mo' : 'Sign in to Subscribe'}
                   </span>
 
                   <ArrowRight className="w-4 h-4" />
@@ -321,14 +443,14 @@ const PricingView: React.FC<PricingViewProps> = ({
               <div className="mt-8 pt-6 border-t border-white/12">
                 <button
                   type="button"
-                  disabled={loadingPlan !== null}
+                  disabled={loadingPlan !== null || billingStatus?.entitled === true}
                   onClick={() => handleSelectPlan('annual')}
                   className="w-full min-h-[46px] px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white text-sm font-semibold rounded-lg inline-flex items-center justify-center gap-2"
                 >
                   <span>
                     {loadingPlan === 'annual'
                       ? 'Opening Checkout...'
-                      : 'Subscribe Annually — $190/yr'}
+                      : billingStatus?.entitled ? 'Plan Active — Manage Billing' : auth.currentUser ? 'Subscribe Annually — $190/yr' : 'Sign in to Subscribe'}
                   </span>
 
                   <ArrowRight className="w-4 h-4" />

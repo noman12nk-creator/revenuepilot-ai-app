@@ -6,6 +6,10 @@ on:
   push:
     branches: ['**']
 
+concurrency:
+  group: revenuepilot-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -22,12 +26,41 @@ jobs:
         with:
           bun-version: latest
 
-      # package.json currently contains Paddle while the committed bun.lock is stale.
       - name: Install dependencies
-        run: bun install
+        run: bun install --frozen-lockfile
+
+      - name: Cache Firestore emulator
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/firebase/emulators
+          key: firebase-firestore-emulator-${{ runner.os }}-v1
+
+      - name: Validate Firestore security rules
+        run: npx --yes firebase-tools@latest emulators:exec --only firestore --project demo-revenuepilot "echo Firestore rules compiled successfully"
+
+      - name: Unit tests
+        run: bun run test
 
       - name: Type-check
         run: bun run lint
 
       - name: Build production app
         run: bun run build
+
+      - name: Build production container
+        run: docker build --tag revenuepilot-ai:ci .
+
+      - name: Smoke-test production container
+        shell: bash
+        run: |
+          docker run -d --name revenuepilot-ai-smoke -p 8080:8080 -e NODE_ENV=production -e PORT=8080 revenuepilot-ai:ci
+          for attempt in $(seq 1 20); do
+            if curl --fail --silent http://127.0.0.1:8080/api/health; then
+              docker rm -f revenuepilot-ai-smoke
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs revenuepilot-ai-smoke
+          docker rm -f revenuepilot-ai-smoke
+          exit 1

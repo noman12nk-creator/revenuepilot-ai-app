@@ -81,6 +81,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     [leads]
   );
 
+  const actualRecoveredRevenue = useMemo(
+    () => leads.reduce((sum, lead) => sum + (lead.recoveryOutcome === 'recovered' ? (lead.recoveredRevenue ?? 0) : 0), 0),
+    [leads]
+  );
+
   const chartSeries = useMemo(
     () => buildRevenueSeries(leads, metrics, chartRange),
     [leads, metrics, chartRange]
@@ -300,7 +305,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       {/* 4-Column Primary KPI Strip (Single-Elevation, Tabular Numerals) */}
       <section
         aria-label="Key Business Metrics"
-        className="bg-white border border-slate-200 rounded-xl grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200"
+        className="bg-white border border-slate-200 rounded-xl grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-slate-200"
       >
         <button
           type="button"
@@ -345,6 +350,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <p className="mt-2 text-xs text-slate-500">
             Open quotes + overdue repeat bookings
           </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigate(NavTab.Opportunities)}
+          className="p-5 sm:p-6 text-left hover:bg-slate-50/80 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600"
+        >
+          <p className="text-xs font-medium text-slate-500">Actual Recovered Revenue</p>
+          <p className="mt-2 font-mono tabular-nums text-2xl sm:text-3xl font-semibold text-emerald-700">
+            {formatCurrency(actualRecoveredRevenue, settings)}
+          </p>
+          <p className="mt-2 text-xs text-slate-500">Verified recovery outcomes · View details</p>
         </button>
 
         <button

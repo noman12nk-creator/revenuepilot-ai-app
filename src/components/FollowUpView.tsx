@@ -10,7 +10,7 @@ import {
 import { SUPPORTED_LANGUAGES } from '../data/samplePresets';
 import { generateFollowUpMessage } from '../services/aiService';
 import { BusinessSettings, FollowUpStatus, Lead, LeadStage, SavedDraft } from '../types';
-import { formatCurrency, formatRelativeDays } from '../utils/analytics';
+import { formatCurrency, formatRelativeDays, toLocalDateKey } from '../utils/analytics';
 
 interface FollowUpViewProps {
   settings: BusinessSettings;
@@ -64,6 +64,8 @@ export const FollowUpView: React.FC<FollowUpViewProps> = ({
   const [quickName, setQuickName] = useState<string>('');
   const [quickService, setQuickService] = useState<string>('');
   const [quickValue, setQuickValue] = useState<string>('');
+
+  const todayDate = toLocalDateKey();
 
   const selectedLead = useMemo(
     () => leads.find((l) => l.id === selectedLeadId) || leads[0] || null,
@@ -267,7 +269,7 @@ export const FollowUpView: React.FC<FollowUpViewProps> = ({
               <p className="mt-1 text-xs text-slate-500">Set the next follow-up date and keep the customer journey status accurate.</p>
             </div>
             <div className="flex flex-wrap gap-2 text-xs">
-              <span className="rounded-full bg-rose-50 px-3 py-1 text-rose-700">{leads.filter((l) => l.nextFollowUpAt && l.nextFollowUpAt.slice(0, 10) < new Date().toISOString().slice(0, 10) && !['booked', 'closed'].includes(l.followUpStatus || 'pending')).length} overdue</span>
+              <span className="rounded-full bg-rose-50 px-3 py-1 text-rose-700">{leads.filter((l) => l.nextFollowUpAt && l.nextFollowUpAt.slice(0, 10) < todayDate && !['booked', 'closed'].includes(l.followUpStatus || 'pending')).length} overdue</span>
               <span className="rounded-full bg-amber-50 px-3 py-1 text-amber-700">{leads.filter((l) => l.nextFollowUpAt?.slice(0, 10) === new Date().toISOString().slice(0, 10) && !['booked', 'closed'].includes(l.followUpStatus || 'pending')).length} due today</span>
             </div>
           </div>

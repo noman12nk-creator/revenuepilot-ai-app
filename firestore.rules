@@ -20,6 +20,42 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'noman12.NK@gmail.com';
+    }
+
+    function isValidSupportCategory(val) {
+      return val is string && val.size() >= 5 && val.size() <= 60 && (
+        val == 'Account & Workspace' || val == 'Technical Issue' ||
+        val == 'AI Follow-Up & Briefings' || val == 'Billing & Subscriptions' ||
+        val == 'General Question'
+      );
+    }
+
+    function isValidSupportStatus(val) {
+      return val is string && val.size() >= 4 && val.size() <= 20 &&
+        (val == 'open' || val == 'in_progress' || val == 'resolved');
+    }
+
+    function isValidSupportRequest(data) {
+      return data.keys().hasAll(['id', 'name', 'email', 'category', 'subject', 'message', 'businessName', 'submitterUid', 'isAuthenticated', 'status', 'sourcePath', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'name', 'email', 'category', 'subject', 'message', 'businessName', 'submitterUid', 'isAuthenticated', 'status', 'sourcePath', 'createdAt']) &&
+        isValidId(data.id) && data.id.size() >= 8 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 160 && data.email.matches('^[^@ ]+@[^@ ]+[.][^@ ]+$') &&
+        isValidSupportCategory(data.category) &&
+        data.subject is string && data.subject.size() >= 3 && data.subject.size() <= 160 &&
+        data.message is string && data.message.size() >= 10 && data.message.size() <= 4000 &&
+        data.businessName is string && data.businessName.size() <= 120 &&
+        data.submitterUid is string && data.submitterUid.size() <= 128 && data.submitterUid.matches('^[a-zA-Z0-9_-]*$') &&
+        data.isAuthenticated is bool &&
+        ((!isSignedIn() && data.isAuthenticated == false && data.submitterUid == '') ||
+         (isSignedIn() && data.isAuthenticated == true && isValidId(data.submitterUid) && data.submitterUid == request.auth.uid)) &&
+        isValidSupportStatus(data.status) &&
+        data.sourcePath is string && data.sourcePath.size() >= 1 && data.sourcePath.size() <= 120 &&
+        data.createdAt is timestamp;
+    }
+
     function incoming() {
       return request.resource.data;
     }
@@ -368,6 +404,18 @@ service cloud.firestore {
           existing().workspaceId == workspaceId &&
           isParentWorkspaceOwner(workspaceId);
       }
+    }
+    // Preserve existing support tickets: public creation, private single-ticket reads, no client edits.
+    match /supportRequests/{requestId} {
+      allow get: if isValidId(requestId) && (
+        isBootstrappedAdmin() ||
+        (isVerifiedUser() && existing().isAuthenticated == true && existing().submitterUid == request.auth.uid)
+      );
+      allow list: if false;
+      allow create: if isValidId(requestId) && isValidSupportRequest(incoming()) &&
+        incoming().id == requestId && incoming().status == 'open' && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if false;
     }
   }
 }

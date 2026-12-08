@@ -203,6 +203,31 @@ export const FollowUpView: React.FC<FollowUpViewProps> = ({
     }
   };
 
+  const canOpenChannel = channel === 'Email'
+    ? Boolean(effectiveLead?.email)
+    : Boolean(effectiveLead?.phone);
+
+  const handleOpenChannel = () => {
+    if (!effectiveLead || !messageBody.trim()) return;
+
+    if (channel === 'Email' && effectiveLead.email) {
+      const mailto = `mailto:${effectiveLead.email.trim()}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(messageBody)}`;
+      window.location.href = mailto;
+      return;
+    }
+
+    const phone = (effectiveLead.phone || '').replace(/[^\\d]/g, '');
+    if (!phone) return;
+
+    if (channel === 'Call Script') {
+      window.location.href = `tel:${phone}`;
+      return;
+    }
+
+    const whatsappUrl = `https://wa.me/${phone}?text=${encodeURIComponent(messageBody)}`;
+    window.open(whatsappUrl, '_blank', 'noopener,noreferrer');
+  };
+
   const handleSaveDraft = () => {
     if (!selectedLead || !messageBody.trim()) return;
     onSaveDraft(selectedLead.id, {
@@ -591,6 +616,15 @@ export const FollowUpView: React.FC<FollowUpViewProps> = ({
                   {savedNotice ? 'Draft Saved' : 'Save Draft'}
                 </button>
               )}
+
+              <button
+                type="button"
+                onClick={handleOpenChannel}
+                disabled={!canOpenChannel || !messageBody.trim()}
+                className="min-h-[42px] px-4 py-2 border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-medium rounded-lg transition-colors whitespace-nowrap disabled:opacity-50"
+              >
+                {channel === 'Email' ? 'Open Email Draft' : channel === 'Call Script' ? 'Call Customer' : 'Open WhatsApp'}
+              </button>
 
               <button
                 type="button"

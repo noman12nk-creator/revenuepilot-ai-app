@@ -41,3 +41,6 @@ jobs:
 
       - name: Build production app
         run: bun run build
+
+      - name: Build production container
+        run: docker build --tag revenuepilot-ai:ci .

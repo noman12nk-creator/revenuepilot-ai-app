@@ -26,10 +26,10 @@ interface PricingViewProps {
 
 const PLAN_FEATURES = [
   'Private Cloud Firestore lead and quote pipeline with multi-device sync',
-  'Automated detection of 48-hour stalled quotes and unanswered inquiries',
-  'Recurring customer service interval tracking and overdue repeat alerts',
+  'Automatic in-app detection of 48-hour stalled quotes and unanswered inquiries',
+  'Recurring customer service interval tracking with in-app overdue signals',
   'AI Follow-Up Studio in 10 languages for WhatsApp, SMS, email, and calls',
-  'Live AI Daily Business Briefings with concrete next-30-minute priorities',
+  'On-demand AI Daily Business Briefings with concrete next-30-minute priorities',
   'AI Business Advisor conversion playbooks and one-click CSV lead export',
 ];
 
@@ -38,8 +38,8 @@ const CAPABILITY_BLOCKS = [
     number: '01.',
     title: 'Automated Stalled Quote & Repeat Cycle Detection',
     description:
-      'RevenuePilot AI monitors inquiry dates, quote ages, and completed job cycles automatically so undecided estimates and overdue repeat clients surface before revenue slips away.',
-    metric: '48-hour stalled quote & repeat cycle alerts',
+      'RevenuePilot AI scans saved inquiry dates, quote ages, and completed job cycles when your workspace loads, surfacing undecided estimates and overdue repeat customers in one place.',
+    metric: '48-hour stalled quote & repeat-cycle signals',
     spanClass: 'lg:col-span-7',
   },
   {

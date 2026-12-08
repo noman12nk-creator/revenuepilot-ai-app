@@ -38,7 +38,7 @@ test('verifies a Standard Webhooks base64 secret', () => {
 test('rejects a modified webhook body', () => {
   const body = Buffer.from('{"type":"subscription.active"}');
   const secret = 'polar_whs_test-secret';
-  const headers = signedHeaders(body, secret, Buffer.from(secret, 'utf8'));
+  const headers = signedHeaders(body, Buffer.from(secret, 'utf8'));
 
   assert.equal(
     verifyPolarWebhook(Buffer.from('{"type":"subscription.revoked"}'), headers, secret).valid,

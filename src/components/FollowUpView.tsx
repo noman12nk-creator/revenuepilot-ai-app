@@ -72,6 +72,17 @@ export const FollowUpView: React.FC<FollowUpViewProps> = ({
     [leads, selectedLeadId]
   );
 
+  const dueLeads = useMemo(
+    () => leads
+      .filter((lead) =>
+        lead.nextFollowUpAt &&
+        lead.nextFollowUpAt.slice(0, 10) <= todayDate &&
+        !['booked', 'closed'].includes(lead.followUpStatus || 'pending')
+      )
+      .sort((a, b) => (a.nextFollowUpAt || '').localeCompare(b.nextFollowUpAt || '')),
+    [leads, todayDate]
+  );
+
   const effectiveLead: Lead | null = useMemo(() => {
     if (selectedLead) return selectedLead;
     if (!quickName.trim() || !quickService.trim()) return null;
@@ -298,6 +309,24 @@ export const FollowUpView: React.FC<FollowUpViewProps> = ({
               <span className="rounded-full bg-amber-50 px-3 py-1 text-amber-700">{leads.filter((l) => l.nextFollowUpAt?.slice(0, 10) === new Date().toISOString().slice(0, 10) && !['booked', 'closed'].includes(l.followUpStatus || 'pending')).length} due today</span>
             </div>
           </div>
+          {dueLeads.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-xs font-semibold text-slate-600">Due follow-up queue</p>
+              <div className="flex flex-wrap gap-2">
+                {dueLeads.slice(0, 8).map((lead) => (
+                  <button
+                    key={lead.id}
+                    type="button"
+                    onClick={() => setSelectedLeadId(lead.id)}
+                    className={`rounded-lg border px-3 py-2 text-left text-xs transition-colors ${selectedLeadId === lead.id ? 'border-emerald-400 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300'}`}
+                  >
+                    <span className="block font-semibold">{lead.name}</span>
+                    <span className="mt-0.5 block opacity-75">{lead.nextFollowUpAt?.slice(0, 10)}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-3 items-end">
             <div>
               <label htmlFor="follow-up-status" className="block text-xs font-medium text-slate-600 mb-1.5">Customer status</label>

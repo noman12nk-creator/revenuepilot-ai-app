@@ -418,8 +418,6 @@ export async function updateLeadStageInCloud(
 export async function saveLeadDraftInCloud(
   uid: string,
   leadId: string,
-  nextStage: LeadStage,
-  nextContactedIso: string,
   draft: SavedDraft
 ): Promise<void> {
   const safeId = sanitizeFirestoreId(leadId);
@@ -428,8 +426,7 @@ export async function saveLeadDraftInCloud(
 
   try {
     await updateDoc(doc(db, 'workspaces', uid, 'leads', safeId), {
-      stage: normalizeStage(nextStage),
-      lastContactedDate: clampString(nextContactedIso, 40, nowIso),
+      followUpStatus: 'draft_ready',
       hasDraft: true,
       draftSubject: clampString(draft.subject, 300, ''),
       draftMessage: clampRawText(draft.message, 4000, ''),

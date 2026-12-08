@@ -115,3 +115,31 @@ test("scheduled email delivery uses the per-customer AI-generated subject and me
   assert.match(body.text, /^Hi Jordan Taylor/);
   assert.match(body.text, /unsubscribe here/);
 });
+
+
+test("failed automated deliveries use bounded exponential retry backoff", () => {
+  const attemptedAt = "2026-01-02T12:00:00.000Z";
+  const candidate: AutomationCandidate = {
+    ...base,
+    lastAttemptAt: attemptedAt,
+    failureCount: 1,
+  };
+  assert.equal(isAutomationEligible(candidate, new Date("2026-01-02T12:04:59.000Z")), false);
+  assert.equal(isAutomationEligible(candidate, new Date("2026-01-02T12:05:00.000Z")), true);
+  assert.equal(
+    isAutomationEligible({ ...candidate, failureCount: 2 }, new Date("2026-01-02T12:14:59.000Z")),
+    false,
+  );
+  assert.equal(
+    isAutomationEligible({ ...candidate, failureCount: 2 }, new Date("2026-01-02T12:15:00.000Z")),
+    true,
+  );
+  assert.equal(
+    isAutomationEligible({ ...candidate, failureCount: 8 }, new Date("2026-01-03T11:59:59.000Z")),
+    false,
+  );
+  assert.equal(
+    isAutomationEligible({ ...candidate, failureCount: 8 }, new Date("2026-01-03T12:00:00.000Z")),
+    true,
+  );
+});

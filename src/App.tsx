@@ -622,6 +622,47 @@ export default function App() {
       });
   };
 
+  const handleUpdateAutomationSettings = (
+    leadId: string,
+    settings: {
+      enabled: boolean;
+      paused: boolean;
+      channel: AutomationChannel;
+      whatsappOptIn: boolean;
+      emailOptIn: boolean;
+    }
+  ) => {
+    const target = leads.find((lead) => lead.id === leadId);
+    if (!target) return;
+    const update = {
+      automationEnabled: settings.enabled,
+      automationPaused: settings.paused,
+      automationChannel: settings.channel,
+      whatsappOptIn: settings.whatsappOptIn,
+      emailOptIn: settings.emailOptIn,
+    };
+    if (isDemoMode) {
+      setDemoLeads((prev) => prev.map((lead) => lead.id === leadId ? { ...lead, ...update } : lead));
+      showToast("Automation preferences saved in Demo Mode");
+      return;
+    }
+    if (!activeUid) return;
+    setCloudLeads((prev) => prev.map((lead) => lead.id === leadId ? { ...lead, ...update } : lead));
+    void updateLeadAutomationSettingsInCloud(activeUid, leadId, settings)
+      .then(() => showToast("Automation settings saved"))
+      .catch((err) => {
+        setCloudLeads((prev) => prev.map((lead) => lead.id === leadId ? {
+          ...lead,
+          automationEnabled: target.automationEnabled,
+          automationPaused: target.automationPaused,
+          automationChannel: target.automationChannel,
+          whatsappOptIn: target.whatsappOptIn,
+          emailOptIn: target.emailOptIn,
+        } : lead));
+        showToast(extractReadableSyncError(err));
+      });
+  };
+
   const handleDraftFollowUp = (lead: Lead, suggestedGoal?: string) => {
     setFollowUpLeadId(lead.id);
     setFollowUpGoal(suggestedGoal);
@@ -960,6 +1001,7 @@ export default function App() {
             initialGoal={followUpGoal}
             onSaveDraft={handleSaveDraft}
             onUpdateFollowUpPlan={handleUpdateFollowUpPlan}
+            onUpdateAutomationSettings={handleUpdateAutomationSettings}
             onRecordRecoveryOutcome={handleRecordRecoveryOutcome}
             onAddLead={handleOpenAddLead}
           />

@@ -613,6 +613,7 @@ export default function App() {
           ...lead,
           followUpStatus: target.followUpStatus,
           nextFollowUpAt: target.nextFollowUpAt,
+          lastContactedAt: target.lastContactedAt,
         } : lead));
         showToast(extractReadableSyncError(err));
       });

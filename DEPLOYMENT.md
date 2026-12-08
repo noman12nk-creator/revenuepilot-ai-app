@@ -56,7 +56,7 @@ gcloud run services update revenuepilot-ai \
   --update-env-vars APP_URL=https://YOUR_CLOUD_RUN_SERVICE_URL
 ```
 
-Then register the Polar webhook endpoint using that same service URL. Test checkout and webhook delivery in Polar sandbox first. After the active test subscription is correctly written to Firestore, enable paid-AI enforcement:
+Then register the Polar webhook endpoint using that same service URL. Existing purchases made through the old static checkout links do not contain a Firebase UID and will not be auto-linked; migrate any existing paying customers before enabling enforcement. Test checkout and webhook delivery in Polar sandbox first. After the active test subscription is correctly written to Firestore, enable paid-AI enforcement:
 
 ```bash
 gcloud run services update revenuepilot-ai \\

@@ -246,3 +246,21 @@ export async function fetchBusinessAdvisor(params: {
     question: params.question,
   });
 }
+
+
+export interface CustomerReplyAnalysis {
+  intent: 'interested' | 'booking_confirmed' | 'price_objection' | 'timing_objection' | 'question' | 'not_interested' | 'unclear';
+  summary: string;
+  recommendedAction: string;
+  suggestedReply: string;
+  confidence: number;
+}
+
+export async function analyzeCustomerReply(params: {
+  customerName: string;
+  service: string;
+  businessName: string;
+  reply: string;
+}): Promise<CustomerReplyAnalysis> {
+  return postJson<CustomerReplyAnalysis>('/api/ai/reply-intelligence', params);
+}

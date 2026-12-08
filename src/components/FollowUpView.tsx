@@ -17,7 +17,7 @@ interface FollowUpViewProps {
   leads: Lead[];
   initialLeadId: string | null;
   initialGoal?: string;
-  onSaveDraftAndLogContact: (leadId: string, draft: SavedDraft) => void;
+  onSaveDraft: (leadId: string, draft: SavedDraft) => void;
   onUpdateFollowUpPlan: (leadId: string, status: FollowUpStatus, nextFollowUpAt: string) => void;
   onAddLead: () => void;
 }
@@ -36,7 +36,7 @@ export const FollowUpView: React.FC<FollowUpViewProps> = ({
   leads,
   initialLeadId,
   initialGoal,
-  onSaveDraftAndLogContact,
+  onSaveDraft,
   onUpdateFollowUpPlan,
   onAddLead,
 }) => {
@@ -201,9 +201,9 @@ export const FollowUpView: React.FC<FollowUpViewProps> = ({
     }
   };
 
-  const handleSaveAndMarkContacted = () => {
+  const handleSaveDraft = () => {
     if (!selectedLead || !messageBody.trim()) return;
-    onSaveDraftAndLogContact(selectedLead.id, {
+    onSaveDraft(selectedLead.id, {
       subject: subject.trim(),
       message: messageBody,
       language,
@@ -582,11 +582,11 @@ export const FollowUpView: React.FC<FollowUpViewProps> = ({
               {selectedLead && (
                 <button
                   type="button"
-                  onClick={handleSaveAndMarkContacted}
+                  onClick={handleSaveDraft}
                   disabled={!messageBody.trim()}
                   className="min-h-[42px] px-4 py-2 border border-slate-200 hover:border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-medium rounded-lg transition-colors whitespace-nowrap disabled:opacity-50"
                 >
-                  {savedNotice ? 'Saved & Logged Contact' : 'Save Draft & Log Contact'}
+                  {savedNotice ? 'Draft Saved' : 'Save Draft'}
                 </button>
               )}
 

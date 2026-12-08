@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isAutomationEligible, type AutomationCandidate } from "../server/revenueAutomation";
+import { deliverAutomatedFollowUp, isAutomationEligible, type AutomationCandidate } from "../server/revenueAutomation";
 
 const base: AutomationCandidate = {
   uid: "owner_1",
@@ -46,4 +46,40 @@ test("automation requires a valid destination and prevents repeat sends for the 
   assert.equal(isAutomationEligible({ ...base, lastSentAt: "2026-01-02T10:00:00Z" }, now), false);
   assert.equal(isAutomationEligible({ ...base, channel: "email", emailOptIn: true }, now), true);
   assert.equal(isAutomationEligible({ ...base, channel: "email", email: "not-an-email", emailOptIn: true }, now), false);
+});
+
+
+test("email delivery includes unsubscribe headers and a stable idempotency key", async () => {
+  let capturedUrl = "";
+  let capturedInit: RequestInit | undefined;
+  const candidate: AutomationCandidate = {
+    ...base,
+    channel: "email",
+    emailOptIn: true,
+    whatsappOptIn: false,
+  };
+  const delivery = await deliverAutomatedFollowUp(
+    candidate,
+    {
+      resendApiKey: "re_test_key",
+      emailFrom: "RevenuePilot <followups@example.com>",
+      unsubscribeUrl: "https://app.example.com/api/automation/unsubscribe?token=signed-token",
+    },
+    async (input, init) => {
+      capturedUrl = String(input);
+      capturedInit = init;
+      return new Response(JSON.stringify({ id: "email_test_123" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    },
+    "stable-idempotency-key",
+  );
+  assert.equal(capturedUrl, "https://api.resend.com/emails");
+  assert.equal((capturedInit?.headers as Record<string, string>)["Idempotency-Key"], "stable-idempotency-key");
+  const body = JSON.parse(String(capturedInit?.body)) as { text: string; headers: Record<string, string> };
+  assert.match(body.text, /unsubscribe here/);
+  assert.equal(body.headers["List-Unsubscribe"], "<https://app.example.com/api/automation/unsubscribe?token=signed-token>");
+  assert.equal(body.headers["List-Unsubscribe-Post"], "List-Unsubscribe=One-Click");
+  assert.deepEqual(delivery, { providerMessageId: "email_test_123" });
 });

@@ -18,7 +18,7 @@ The production container serves the Vite-built app and the Express API on port 8
 6. In Polar, create monthly and annual recurring products priced at the amounts shown in the app ($19/month and $190/year), then copy their product IDs into `POLAR_MONTHLY_PRODUCT_ID` and `POLAR_ANNUAL_PRODUCT_ID`.
 7. Create a Polar webhook endpoint at `https://YOUR_CLOUD_RUN_SERVICE_URL/api/webhooks/polar` using the **Raw** payload format. Subscribe to `subscription.created`, `subscription.active`, `subscription.updated`, `subscription.canceled`, `subscription.uncanceled`, `subscription.past_due`, and `subscription.revoked`. Store the signing secret as `POLAR_WEBHOOK_SECRET`.
 8. Grant the Cloud Run service account the `roles/datastore.user` role on the Firebase project so the server can verify and write subscription entitlements to the named Firestore database.
-9. Set `APP_URL`, `POLAR_ENVIRONMENT=production`, both product IDs, and `ENFORCE_PAID_AI=true` on Cloud Run only after the webhook endpoint is live and tested.
+9. Set `APP_URL`, `POLAR_ENVIRONMENT`, and both product IDs on Cloud Run. Keep `ENFORCE_PAID_AI=false` during setup and testing; enable it only after a verified active subscription has been written to Firestore.
 
 ## Build and run locally
 
@@ -56,7 +56,13 @@ gcloud run services update revenuepilot-ai \
   --update-env-vars APP_URL=https://YOUR_CLOUD_RUN_SERVICE_URL
 ```
 
-Then register the Polar webhook endpoint using that same service URL. Do not enable paid-AI enforcement until the webhook successfully writes an active test subscription to Firestore.
+Then register the Polar webhook endpoint using that same service URL. Test checkout and webhook delivery in Polar sandbox first. After the active test subscription is correctly written to Firestore, enable paid-AI enforcement:
+
+```bash
+gcloud run services update revenuepilot-ai \\
+  --region REGION \\
+  --update-env-vars ENFORCE_PAID_AI=true
+```
 
 ## Launch limitations to resolve before charging customers
 

@@ -150,7 +150,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <>
             <div className={`rounded-lg px-3.5 py-3 flex items-center gap-2 text-sm font-medium ${readiness.status === 'ok' ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-800'}`}>
               {readiness.status === 'ok' ? <CheckCircle2 className="w-4 h-4" /> : <AlertCircle className="w-4 h-4" />}
-              {readiness.status === 'ok' ? 'No configuration blockers detected by this check' : 'Configuration needs attention before launch'}
+              {Object.values(readiness.checks).every((check) => check.configured) ? 'All tracked launch integrations are configured' : 'Some launch integrations still need setup'}
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {Object.entries(readiness.checks).map(([key, check]) => (

@@ -44,11 +44,19 @@ gcloud run deploy revenuepilot-ai \
   --region REGION \
   --allow-unauthenticated \
   --port 8080 \
-  --set-env-vars NODE_ENV=production \
-  --set-secrets GEMINI_API_KEY=GEMINI_API_KEY:latest
+  --set-env-vars NODE_ENV=production,POLAR_ENVIRONMENT=production,POLAR_MONTHLY_PRODUCT_ID=YOUR_MONTHLY_PRODUCT_ID,POLAR_ANNUAL_PRODUCT_ID=YOUR_ANNUAL_PRODUCT_ID,ENFORCE_PAID_AI=true \
+  --set-secrets GEMINI_API_KEY=GEMINI_API_KEY:latest,POLAR_ACCESS_TOKEN=POLAR_ACCESS_TOKEN:latest,POLAR_WEBHOOK_SECRET=POLAR_WEBHOOK_SECRET:latest
 ```
 
-After Cloud Run returns the service URL, add the deployed hostname to Firebase Authentication's authorized domains.
+After Cloud Run returns the service URL, set `APP_URL` to that exact HTTPS origin and add the deployed hostname to Firebase Authentication's authorized domains:
+
+```bash
+gcloud run services update revenuepilot-ai \
+  --region REGION \
+  --update-env-vars APP_URL=https://YOUR_CLOUD_RUN_SERVICE_URL
+```
+
+Then register the Polar webhook endpoint using that same service URL. Do not enable paid-AI enforcement until the webhook successfully writes an active test subscription to Firestore.
 
 ## Launch limitations to resolve before charging customers
 

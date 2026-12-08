@@ -59,8 +59,8 @@ gcloud run services update revenuepilot-ai \
 Then set the verified Resend sender address and register the Polar webhook endpoint using that same service URL:
 
 ```bash
-gcloud run services update revenuepilot-ai \\
-  --region REGION \\
+gcloud run services update revenuepilot-ai \
+  --region REGION \
   --update-env-vars 'AUTOMATION_EMAIL_FROM=RevenuePilot <followups@YOUR_VERIFIED_DOMAIN>'
 ```
 

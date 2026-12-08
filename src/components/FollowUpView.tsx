@@ -294,13 +294,13 @@ export const FollowUpView: React.FC<FollowUpViewProps> = ({
             AI Follow-Up Studio
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Generate personalized messages in 10 languages, edit freely, and copy when ready
+            Generate personalized messages, review them, or enable consent-based scheduled follow-ups per customer
           </p>
         </div>
 
         <div className="inline-flex items-center gap-2 text-xs text-slate-600 bg-white border border-slate-200 rounded-lg px-3.5 py-2">
           <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-          <span>Manual review mode — messages never send automatically</span>
+          <span>Manual drafts + consent-based scheduled delivery</span>
         </div>
       </div>
 

@@ -28,6 +28,8 @@ export interface DeliveryConfig {
   emailFrom?: string;
   businessName?: string;
   unsubscribeUrl?: string;
+  generatedEmailSubject?: string;
+  generatedEmailMessage?: string;
 }
 
 export function isAutomationEligible(candidate: AutomationCandidate, now = new Date()): boolean {
@@ -58,7 +60,7 @@ export async function deliverAutomatedFollowUp(
   fetcher: typeof fetch = fetch,
   idempotencyKey?: string,
 ): Promise<{ providerMessageId: string }> {
-  const message = buildFollowUpMessage(candidate, config.businessName);
+  const message = config.generatedEmailMessage?.trim() || buildFollowUpMessage(candidate, config.businessName);
   if (candidate.channel === "whatsapp") {
     const token = config.whatsappAccessToken?.trim();
     const phoneNumberId = config.whatsappPhoneNumberId?.trim();
@@ -106,7 +108,7 @@ export async function deliverAutomatedFollowUp(
     body: JSON.stringify({
       from,
       to: [candidate.email.trim()],
-      subject: `Following up on ${candidate.service}`,
+      subject: config.generatedEmailSubject?.trim() || `Following up on ${candidate.service}`,
       text: config.unsubscribeUrl
         ? `${message}\n\nIf you no longer want follow-up emails, unsubscribe here: ${config.unsubscribeUrl}`
         : message,

@@ -83,3 +83,35 @@ test("email delivery includes unsubscribe headers and a stable idempotency key",
   assert.equal(body.headers["List-Unsubscribe-Post"], "List-Unsubscribe=One-Click");
   assert.deepEqual(delivery, { providerMessageId: "email_test_123" });
 });
+
+
+test("scheduled email delivery uses the per-customer AI-generated subject and message", async () => {
+  let capturedInit: RequestInit | undefined;
+  const candidate: AutomationCandidate = {
+    ...base,
+    channel: "email",
+    emailOptIn: true,
+    whatsappOptIn: false,
+  };
+  await deliverAutomatedFollowUp(
+    candidate,
+    {
+      resendApiKey: "re_test_key",
+      emailFrom: "RevenuePilot <followups@example.com>",
+      generatedEmailSubject: "A quick question about your home cleaning",
+      generatedEmailMessage: "Hi Jordan Taylor, would you like us to clarify anything about your home cleaning? — Bright Home",
+      unsubscribeUrl: "https://app.example.com/unsubscribe?token=signed-token",
+    },
+    async (_input, init) => {
+      capturedInit = init;
+      return new Response(JSON.stringify({ id: "email_ai_123" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    },
+  );
+  const body = JSON.parse(String(capturedInit?.body)) as { subject: string; text: string };
+  assert.equal(body.subject, "A quick question about your home cleaning");
+  assert.match(body.text, /^Hi Jordan Taylor/);
+  assert.match(body.text, /unsubscribe here/);
+});

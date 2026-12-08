@@ -464,6 +464,64 @@ function validateDailyBriefing(raw: Partial<DailyBriefingPayload> | null | undef
   };
 }
 
+async function generateScheduledEmailCopy(
+  candidate: AutomationCandidate,
+  businessName: string,
+): Promise<{ subject: string; message: string }> {
+  const ai = getAIClient();
+  const language = candidate.preferredLanguage?.trim() || "English";
+  const customerName = candidate.name.trim() || "there";
+  const service = candidate.service.trim() || "your recent inquiry";
+  const prompt = `Write one respectful, helpful follow-up email for a small service business.
+Customer: ${customerName}
+Business: ${businessName}
+Requested service: ${service}
+Preferred language: ${language}
+
+Rules:
+- Write the entire subject and message in the preferred language.
+- Address the customer by their exact stored name.
+- Refer only to the service and facts provided above.
+- Do not invent prices, discounts, availability, promises, deadlines, or prior conversations.
+- Do not use pressure, fake urgency, or misleading claims.
+- Ask one simple question that makes it easy for the customer to reply.
+- Keep the message between 35 and 90 words, warm and professional.
+- Sign off as the business name.
+Return JSON with exactly "subject" and "message".`;
+
+  const generated = await callWithRetry(async (abortSignal) => {
+    const response = await ai.models.generateContent({
+      model: MODEL_NAME,
+      contents: prompt,
+      config: {
+        abortSignal,
+        systemInstruction:
+          "You write accurate, customer-friendly follow-up emails for RevenuePilot. Never fabricate business facts or customer history.",
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            subject: { type: Type.STRING },
+            message: { type: Type.STRING },
+          },
+          required: ["subject", "message"],
+        },
+      },
+    });
+    const parsed = parseJsonResponse<{ subject?: unknown; message?: unknown }>(response.text);
+    const subject = typeof parsed.subject === "string" ? parsed.subject.trim() : "";
+    const message = typeof parsed.message === "string" ? parsed.message.trim() : "";
+    if (!subject || subject.length > 140 || !message || message.length < 20 || message.length > 2000) {
+      throw new Error("INVALID_AI_SHAPE: Scheduled follow-up email content was incomplete or outside safe length limits.");
+    }
+    if (!message.includes(customerName) || !message.includes(businessName)) {
+      throw new Error("INVALID_AI_SHAPE: Scheduled follow-up must preserve the exact customer and business names.");
+    }
+    return { subject, message };
+  });
+  return generated;
+}
+
 async function startServer() {
   const app = express();
 
@@ -756,8 +814,13 @@ async function startServer() {
           }
           const workspace = await getFirestoreDocument(`workspaces/${uid}`, accessToken);
           config.businessName = readStringField(workspace?.fields || {}, "businessName") || "our team";
+          config.generatedEmailSubject = undefined;
+          config.generatedEmailMessage = undefined;
           let idempotencyKey: string | undefined;
           if (candidate.channel === "email") {
+            const generatedCopy = await generateScheduledEmailCopy(candidate, config.businessName);
+            config.generatedEmailSubject = generatedCopy.subject;
+            config.generatedEmailMessage = generatedCopy.message;
             const unsubscribeSecret = process.env.AUTOMATION_UNSUBSCRIBE_SECRET?.trim() || "";
             const appUrl = process.env.APP_URL?.trim().replace(/\/$/, "") || "";
             if (!unsubscribeSecret || !/^https:\/\//i.test(appUrl)) {

@@ -66,6 +66,33 @@ gcloud run services update revenuepilot-ai \\
 
 ## Launch limitations to resolve before charging customers
 
-- Follow-up messages are drafted and handed off to WhatsApp, email, or the phone app for the user to send. There is no automatic outbound messaging or background scheduler yet.
+- Scheduled WhatsApp/email delivery is implemented behind per-lead automation enablement, pause controls, explicit channel opt-in, and a protected scheduler endpoint. It remains disabled until Cloud Scheduler and the provider credentials/templates are configured and tested.
 - Polar checkout, signed subscription webhooks, workspace entitlements, paid-AI enforcement, and the customer portal are implemented. They remain inactive until the Polar token, product IDs, webhook secret, Cloud Run service identity, and webhook endpoint are configured and tested.
 - A live deployment and end-to-end production test still require access to the Google Cloud project, Secret Manager, and Firebase console.
+
+
+## Automated follow-up engine
+
+The scheduler endpoint is `POST /api/internal/automation/run`. Create a Cloud Scheduler HTTP job to call it every 5 minutes (or a cadence appropriate to your plan). Send the header `x-automation-secret: <AUTOMATION_CRON_SECRET>`; generate a long random secret and store it only in Secret Manager. Set `AUTOMATION_ENABLED=true` only after the delivery providers are verified.
+
+Required Cloud Run secrets/environment:
+- `AUTOMATION_CRON_SECRET` (required to authenticate scheduler calls)
+- `AUTOMATION_ENABLED=true` (feature kill switch; keep false during setup)
+- For WhatsApp: `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_TEMPLATE_NAME`, and optional `WHATSAPP_TEMPLATE_LANGUAGE`. The template must be approved by Meta and its body parameters must match the configured three placeholders (customer name, service, business name).
+- For email: `RESEND_API_KEY` and `AUTOMATION_EMAIL_FROM`; verify the sender domain in Resend.
+
+Each lead must have automation enabled, not paused, a due follow-up date, a valid phone/email, and explicit opt-in for the selected channel. Never enable messaging for imported contacts without recorded permission. The runner writes delivery IDs and attempt/error metadata to the lead. Review delivery failures and provider logs regularly.
+
+Example Scheduler creation (replace values; keep the secret out of source control):
+```bash
+gcloud scheduler jobs create http revenuepilot-followups \\
+  --location=REGION \\
+  --schedule="*/5 * * * *" \\
+  --time-zone="Etc/UTC" \\
+  --uri="https://YOUR_CLOUD_RUN_SERVICE_URL/api/internal/automation/run" \\
+  --http-method=POST \\
+  --update-headers="x-automation-secret=YOUR_LONG_RANDOM_SECRET" \\
+  --attempt-deadline=60s
+```
+
+Start with `AUTOMATION_ENABLED=false`, test with an internal opted-in contact and provider sandbox/test recipient, then enable. Configure quiet hours, local time zones, suppression/unsubscribe handling, and production consent retention before scaling outbound campaigns.

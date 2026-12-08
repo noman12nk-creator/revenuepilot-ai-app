@@ -22,7 +22,7 @@ const PLAN_FEATURES = [
   'Private Cloud Firestore lead and quote pipeline with multi-device sync',
   'Automatic in-app detection of 48-hour stalled quotes and unanswered inquiries',
   'Recurring customer service interval tracking with in-app overdue signals',
-  'AI Follow-Up Studio in 10 languages for WhatsApp, SMS, email, and calls',
+  '10-language AI follow-up drafts plus scheduled email automation with explicit customer opt-in and unsubscribe controls',
   'On-demand AI Daily Business Briefings with concrete next-30-minute priorities',
   'AI Business Advisor conversion playbooks and one-click CSV lead export',
 ];
@@ -41,7 +41,7 @@ const CAPABILITY_BLOCKS = [
     title: '10-Language Customer Follow-Up Studio',
     description:
       'Generate natural customer replies in English, Spanish, French, German, Portuguese, Arabic, Hindi, Italian, Japanese, and Tagalog while preserving exact customer names and quoted prices.',
-    metric: 'WhatsApp / SMS, Email & Call Scripts',
+    metric: 'AI drafts + opt-in scheduled email follow-ups',
     spanClass: 'lg:col-span-5',
   },
   {
@@ -67,7 +67,7 @@ const FAQ_ITEMS = [
     question:
       'What is the difference between the $19 Monthly and $190 Annual plans?',
     answer:
-      'Both plans include complete access to every RevenuePilot AI feature, including customer lead tracking, AI briefings, 10-language follow-up generation, and multi-device Cloud Firestore sync. Choosing Annual ($190/year) saves $38 per year compared with paying $19 every month.',
+      'Both plans include complete access to every RevenuePilot AI feature, including customer lead tracking, AI briefings, 10-language follow-up drafts, scheduled email follow-ups with explicit customer opt-in and unsubscribe controls, and multi-device Cloud Firestore sync. Choosing Annual ($190/year) saves $38 per year compared with paying $19 every month.',
   },
   {
     question: 'Do I need to sign in before viewing plans or starting checkout?',
@@ -326,8 +326,8 @@ const PricingView: React.FC<PricingViewProps> = ({
 
             <p className="mt-4 text-base sm:text-lg text-slate-600 leading-relaxed max-w-2xl">
               Recover undecided customer quotes, catch overdue repeat
-              bookings, and draft personalized follow-ups in 10
-              languages inside one private Cloud Firestore workspace.
+              bookings, and automate consent-based email follow-ups alongside
+              personalized AI drafts in one private workspace.
             </p>
           </div>
 

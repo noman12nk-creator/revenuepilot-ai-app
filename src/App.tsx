@@ -911,7 +911,7 @@ export default function App() {
             leads={leads}
             initialLeadId={followUpLeadId}
             initialGoal={followUpGoal}
-            onSaveDraftAndLogContact={handleSaveDraft}
+            onSaveDraft={handleSaveDraft}
             onUpdateFollowUpPlan={handleUpdateFollowUpPlan}
             onAddLead={handleOpenAddLead}
           />

@@ -47,6 +47,8 @@ export interface SavedDraft {
   savedAt: string;
 }
 
+export type FollowUpStatus = 'pending' | 'draft_ready' | 'contacted' | 'replied' | 'booked' | 'closed';
+
 export interface Lead {
   id: string;
   name: string;
@@ -68,6 +70,8 @@ export interface Lead {
   recoveryOutcome?: 'recovered' | 'not_recovered';
   recoveredRevenue?: number;
   recoveryRecordedAt?: string;
+  followUpStatus?: FollowUpStatus;
+  nextFollowUpAt?: string;
 }
 
 export type OpportunityCategory =

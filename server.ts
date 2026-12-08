@@ -540,9 +540,8 @@ async function startServer() {
           "subscription.revoked": "revoked",
         };
         const status =
-          typeof data.status === "string"
-            ? data.status
-            : statusFromEvent[eventType] || "incomplete";
+          statusFromEvent[eventType] ||
+          (typeof data.status === "string" ? data.status : "incomplete");
         const productId = typeof data.product_id === "string" ? data.product_id : "";
         const metadataPlan = typeof metadata.plan === "string" ? metadata.plan : "";
         const plan =

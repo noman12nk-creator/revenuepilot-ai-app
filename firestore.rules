@@ -306,6 +306,7 @@ service cloud.firestore {
             incoming().diff(existing()).affectedKeys().hasOnly([
               'followUpStatus',
               'nextFollowUpAt',
+              'lastContactedDate',
               'updatedAt'
             ]) ||
             // Action 5: Edit Full Customer Lead Details via LeadModal

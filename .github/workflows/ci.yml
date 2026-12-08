@@ -27,6 +27,9 @@ jobs:
       - name: Install dependencies
         run: bun install
 
+      - name: Validate Firestore security rules
+        run: npx --yes firebase-tools@latest emulators:exec --only firestore --project demo-revenuepilot "echo Firestore rules compiled successfully"
+
       - name: Type-check
         run: bun run lint
 

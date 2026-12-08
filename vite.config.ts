@@ -21,19 +21,19 @@ export default defineConfig({
           groups: [
             {
               name: 'react-vendor',
-              test: /node_modules\\/(?:react|react-dom|scheduler)\\//,
+              test: /node_modules\/(?:react|react-dom|scheduler)\//,
             },
             {
               name: 'firebase-vendor',
-              test: /node_modules\\/(?:firebase|@firebase)\\//,
+              test: /node_modules\/(?:firebase|@firebase)\//,
             },
             {
               name: 'motion-vendor',
-              test: /node_modules\\/(?:motion|framer-motion)\\//,
+              test: /node_modules\/(?:motion|framer-motion)\//,
             },
             {
               name: 'icons-vendor',
-              test: /node_modules\\/lucide-react\\//,
+              test: /node_modules\/lucide-react\//,
             },
           ],
         },

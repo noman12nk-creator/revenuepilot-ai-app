@@ -394,11 +394,8 @@ export const FollowUpView: React.FC<FollowUpViewProps> = ({
               <input type="checkbox" checked={Boolean(selectedLead.automationPaused)} onChange={(e) => onUpdateAutomationSettings(selectedLead.id, { enabled: Boolean(selectedLead.automationEnabled), paused: e.target.checked, channel: 'email', whatsappOptIn: Boolean(selectedLead.whatsappOptIn), emailOptIn: Boolean(selectedLead.emailOptIn) })} />
               Pause automation
             </label>
-            <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Channel</label>
-              <select value={'email'} onChange={(e) => onUpdateAutomationSettings(selectedLead.id, { enabled: Boolean(selectedLead.automationEnabled), paused: Boolean(selectedLead.automationPaused), channel: e.target.value as AutomationChannel, whatsappOptIn: Boolean(selectedLead.whatsappOptIn), emailOptIn: Boolean(selectedLead.emailOptIn) })} className="h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-xs">
-                <option value="email">Email</option>
-              </select>
+            <div className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
+              Launch channel: <span className="font-semibold text-slate-800">Email</span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <label className="flex items-start gap-2 text-xs text-slate-700">

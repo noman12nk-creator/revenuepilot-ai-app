@@ -722,7 +722,6 @@ export default function App() {
         userId={currentUser?.uid}
         isAuthenticated={isAuthenticatedOrDemo}
         onNavigateHome={() => navigateTo('/')}
-        onNavigate={navigateTo}
         onEnterDemoMode={() => {
           handleEnterDemoMode(DEFAULT_PRESET);
           navigateTo('/');
@@ -761,8 +760,6 @@ export default function App() {
           handleEnterDemoMode(DEFAULT_PRESET);
           navigateTo('/');
         }}
-        onOpenPricing={() => navigateTo('/pricing')}
-        onNavigatePublic={navigateTo}
       />
     );
   }
@@ -826,7 +823,6 @@ export default function App() {
         onSignOut={currentUser ? handleSignOut : undefined}
         isDemoMode={isDemoMode}
         onExitDemoMode={handleExitDemoMode}
-        onOpenPricing={() => navigateTo('/pricing')}
         onNavigatePublic={navigateTo}
       >
         {activeTab === NavTab.Dashboard && (

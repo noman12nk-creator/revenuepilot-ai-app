@@ -57,8 +57,8 @@ export const FollowUpView: React.FC<FollowUpViewProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<boolean>(false);
   const [savedNotice, setSavedNotice] = useState<boolean>(false);
-  const [followUpStatus, setFollowUpStatus] = useState<FollowUpStatus>(selectedLead?.followUpStatus || 'pending');
-  const [nextFollowUpAt, setNextFollowUpAt] = useState<string>(selectedLead?.nextFollowUpAt?.slice(0, 10) || '');
+  const [followUpStatus, setFollowUpStatus] = useState<FollowUpStatus>(leads[0]?.followUpStatus || 'pending');
+  const [nextFollowUpAt, setNextFollowUpAt] = useState<string>(leads[0]?.nextFollowUpAt?.slice(0, 10) || '');
 
   // Quick recipient fields when workspace has 0 saved leads
   const [quickName, setQuickName] = useState<string>('');

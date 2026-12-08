@@ -35,6 +35,7 @@ import {
   subscribeToLeads,
   subscribeToWorkspace,
   updateLeadStageInCloud,
+  updateLeadFollowUpPlanInCloud,
   updateWorkspaceSettingsInCloud,
 } from './lib/workspaceStore';
 import {
@@ -48,6 +49,7 @@ import {
   LeadStage,
   NavTab,
   SavedDraft,
+  FollowUpStatus,
 } from './types';
 import {
   computeDashboardMetrics,
@@ -572,6 +574,24 @@ export default function App() {
       .catch((err) => showToast(extractReadableSyncError(err)));
   };
 
+  const handleUpdateFollowUpPlan = (
+    leadId: string,
+    status: FollowUpStatus,
+    nextFollowUpAt: string
+  ) => {
+    const update = { followUpStatus: status, nextFollowUpAt: nextFollowUpAt || undefined };
+    if (isDemoMode) {
+      setDemoLeads((prev) => prev.map((lead) => lead.id === leadId ? { ...lead, ...update } : lead));
+      showToast('Follow-up plan updated in Demo Mode');
+      return;
+    }
+    if (!activeUid) return;
+    setCloudLeads((prev) => prev.map((lead) => lead.id === leadId ? { ...lead, ...update } : lead));
+    void updateLeadFollowUpPlanInCloud(activeUid, leadId, status, nextFollowUpAt)
+      .then(() => showToast('Follow-up plan saved'))
+      .catch((err) => showToast(extractReadableSyncError(err)));
+  };
+
   const handleDraftFollowUp = (lead: Lead, suggestedGoal?: string) => {
     setFollowUpLeadId(lead.id);
     setFollowUpGoal(suggestedGoal);
@@ -908,6 +928,7 @@ export default function App() {
             initialLeadId={followUpLeadId}
             initialGoal={followUpGoal}
             onSaveDraftAndLogContact={handleSaveDraftAndLogContact}
+            onUpdateFollowUpPlan={handleUpdateFollowUpPlan}
             onAddLead={handleOpenAddLead}
           />
         )}

@@ -1,0 +1,11 @@
+.git
+.github
+node_modules
+dist
+revenuepilot-aiextrct
+.env
+.env.*
+!.env.example
+firebase-debug.log
+firestore-debug.log
+*.log

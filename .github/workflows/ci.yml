@@ -47,3 +47,18 @@ jobs:
 
       - name: Build production container
         run: docker build --tag revenuepilot-ai:ci .
+
+      - name: Smoke-test production container
+        shell: bash
+        run: |
+          docker run -d --name revenuepilot-ai-smoke -p 8080:8080 -e NODE_ENV=production -e PORT=8080 revenuepilot-ai:ci
+          for attempt in $(seq 1 20); do
+            if curl --fail --silent http://127.0.0.1:8080/api/health; then
+              docker rm -f revenuepilot-ai-smoke
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs revenuepilot-ai-smoke
+          docker rm -f revenuepilot-ai-smoke
+          exit 1

@@ -291,7 +291,7 @@ service cloud.firestore {
               'draftSavedDate',
               'updatedAt'
             ]) ||
-            // Action 3: Edit Full Customer Lead Details via LeadModal
+            // Action 3: Record an actual revenue recovery outcome
             incoming().diff(existing()).affectedKeys().hasOnly([
               'stage',
               'recoveryOutcome',
@@ -299,14 +299,7 @@ service cloud.firestore {
               'recoveryRecordedAt',
               'updatedAt'
             ]) ||
-            // Action 4: Record an actual revenue recovery outcome
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'stage',
-              'recoveryOutcome',
-              'recoveredRevenue',
-              'recoveryRecordedAt',
-              'updatedAt'
-            ]) ||
+            // Action 4: Edit Full Customer Lead Details via LeadModal
             incoming().diff(existing()).affectedKeys().hasOnly([
               'name',
               'phone',

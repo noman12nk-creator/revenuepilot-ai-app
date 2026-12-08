@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { auth } from '../lib/firebase';
 import {
   ArrowLeft,
   ArrowRight,
@@ -8,13 +9,6 @@ import {
 } from 'lucide-react';
 
 type SubscriptionPlanInterval = 'monthly' | 'annual';
-
-const POLAR_CHECKOUT_URLS: Record<SubscriptionPlanInterval, string> = {
-  monthly:
-    'https://buy.polar.sh/polar_cl_4XvAhYKFJeSHDzk9gYrO1PnAMc8NijjoS1YjW1XJ4Vx',
-  annual:
-    'https://buy.polar.sh/polar_cl_018wvce7Fke1k4KQWYsq7eEKd2qLIViUjTZFH2YQhfm',
-};
 
 interface PricingViewProps {
   userEmail?: string | null;
@@ -78,7 +72,7 @@ const FAQ_ITEMS = [
   {
     question: 'Do I need to sign in before viewing plans or starting checkout?',
     answer:
-      'The pricing page is designed to be publicly accessible. You can select either plan and continue to its Polar hosted checkout page without signing in first.',
+      'You can view plans publicly, but you must sign in before checkout. RevenuePilot links the subscription to your signed-in workspace so AI access can be managed securely.',
   },
   {
     question: 'How are billing, taxes, and invoices handled?',
@@ -99,6 +93,41 @@ const PricingView: React.FC<PricingViewProps> = ({
 }) => {
   const [loadingPlan, setLoadingPlan] =
     useState<SubscriptionPlanInterval | null>(null);
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
+  const [billingStatus, setBillingStatus] = useState<{
+    status: string;
+    plan: string | null;
+    entitled: boolean;
+    currentPeriodEnd: string | null;
+    cancelAtPeriodEnd: boolean;
+  } | null>(null);
+  const [portalLoading, setPortalLoading] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadBillingStatus = async () => {
+      const currentUser = auth.currentUser;
+      if (!currentUser) {
+        setBillingStatus(null);
+        return;
+      }
+      try {
+        const token = await currentUser.getIdToken();
+        const response = await fetch('/api/billing/status', {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!response.ok) return;
+        const status = await response.json();
+        if (!cancelled) setBillingStatus(status);
+      } catch {
+        if (!cancelled) setBillingStatus(null);
+      }
+    };
+    void loadBillingStatus();
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated]);
 
   const handleHomeLinkClick = (
     e: React.MouseEvent<HTMLAnchorElement>
@@ -115,9 +144,58 @@ const PricingView: React.FC<PricingViewProps> = ({
     }
   };
 
-  const handleSelectPlan = (plan: SubscriptionPlanInterval) => {
+  const handleSelectPlan = async (plan: SubscriptionPlanInterval) => {
+    const currentUser = auth.currentUser;
+    if (!isAuthenticated || !currentUser) {
+      window.location.assign('/login');
+      return;
+    }
     setLoadingPlan(plan);
-    window.location.assign(POLAR_CHECKOUT_URLS[plan]);
+    setCheckoutError(null);
+    try {
+      const token = await currentUser.getIdToken(true);
+      const response = await fetch('/api/billing/checkout', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ plan }),
+      });
+      const result = await response.json();
+      if (!response.ok || typeof result.url !== 'string') {
+        throw new Error(result.error || 'Could not start checkout.');
+      }
+      window.location.assign(result.url);
+    } catch (error) {
+      setCheckoutError(error instanceof Error ? error.message : 'Could not start checkout.');
+      setLoadingPlan(null);
+    }
+  };
+
+  const handleManageBilling = async () => {
+    const currentUser = auth.currentUser;
+    if (!currentUser) {
+      window.location.assign('/login');
+      return;
+    }
+    setPortalLoading(true);
+    setCheckoutError(null);
+    try {
+      const token = await currentUser.getIdToken(true);
+      const response = await fetch('/api/billing/portal', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const result = await response.json();
+      if (!response.ok || typeof result.url !== 'string') {
+        throw new Error(result.error || 'Could not open billing management.');
+      }
+      window.location.assign(result.url);
+    } catch (error) {
+      setCheckoutError(error instanceof Error ? error.message : 'Could not open billing management.');
+      setPortalLoading(false);
+    }
   };
 
   return (
@@ -187,6 +265,32 @@ const PricingView: React.FC<PricingViewProps> = ({
           </div>
         </div>
       </header>
+
+      {checkoutError && (
+        <div role="alert" className="max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-5">
+          <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            {checkoutError}
+          </div>
+        </div>
+      )}
+
+      {billingStatus?.entitled && (
+        <section className="max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-5">
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-sm font-semibold text-emerald-900">Subscription active</p>
+              <p className="mt-1 text-xs text-emerald-800">
+                {billingStatus.plan === 'annual' ? 'Annual plan' : billingStatus.plan === 'monthly' ? 'Monthly plan' : 'RevenuePilot plan'}
+                {billingStatus.currentPeriodEnd ? ` · Current period ends ${new Date(billingStatus.currentPeriodEnd).toLocaleDateString()}` : ''}
+                {billingStatus.cancelAtPeriodEnd ? ' · Scheduled to cancel at period end' : ''}
+              </p>
+            </div>
+            <button type="button" onClick={handleManageBilling} disabled={portalLoading} className="min-h-10 rounded-lg bg-emerald-800 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">
+              {portalLoading ? 'Opening...' : 'Manage billing'}
+            </button>
+          </div>
+        </section>
+      )}
 
       <main className="flex-1">
         <section
@@ -265,7 +369,7 @@ const PricingView: React.FC<PricingViewProps> = ({
                   <span>
                     {loadingPlan === 'monthly'
                       ? 'Opening Checkout...'
-                      : 'Subscribe Monthly — $19/mo'}
+                      : auth.currentUser ? 'Subscribe Monthly — $19/mo' : 'Sign in to Subscribe'}
                   </span>
 
                   <ArrowRight className="w-4 h-4" />
@@ -328,7 +432,7 @@ const PricingView: React.FC<PricingViewProps> = ({
                   <span>
                     {loadingPlan === 'annual'
                       ? 'Opening Checkout...'
-                      : 'Subscribe Annually — $190/yr'}
+                      : auth.currentUser ? 'Subscribe Annually — $190/yr' : 'Sign in to Subscribe'}
                   </span>
 
                   <ArrowRight className="w-4 h-4" />

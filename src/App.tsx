@@ -598,48 +598,32 @@ export default function App() {
     setActiveTab(NavTab.FollowUp);
   };
 
-  const handleSaveDraftAndLogContact = (leadId: string, draft: SavedDraft) => {
-    const target = leads.find((l) => l.id === leadId);
-    if (!target) return;
-
-    const nowIso = new Date().toISOString();
-    const nextStage =
-      target.stage === LeadStage.New ? LeadStage.Contacted : target.stage;
+  const handleSaveDraft = (leadId: string, draft: SavedDraft) => {
+    if (!leads.some((lead) => lead.id === leadId)) return;
 
     if (isDemoMode) {
       setDemoLeads((prev) =>
         prev.map((lead) =>
           lead.id === leadId
-            ? {
-                ...lead,
-                stage: nextStage,
-                lastContactedAt: nowIso,
-                lastDraft: draft,
-              }
+            ? { ...lead, lastDraft: draft, followUpStatus: 'draft_ready' }
             : lead
         )
       );
-      showToast('Draft saved in Demo Mode');
+      showToast('Draft saved in Demo Mode — not marked as sent');
       return;
     }
 
     if (!activeUid) return;
-
     setCloudLeads((prev) =>
       prev.map((lead) =>
         lead.id === leadId
-          ? {
-              ...lead,
-              stage: nextStage,
-              lastContactedAt: nowIso,
-              lastDraft: draft,
-            }
+          ? { ...lead, lastDraft: draft, followUpStatus: 'draft_ready' }
           : lead
       )
     );
 
-    void saveLeadDraftInCloud(activeUid, leadId, nextStage, nowIso, draft)
-      .then(() => showToast('Draft synced to cloud and contact date updated'))
+    void saveLeadDraftInCloud(activeUid, leadId, draft)
+      .then(() => showToast('Draft synced — mark contacted only after sending'))
       .catch((err) => showToast(extractReadableSyncError(err)));
   };
 
@@ -927,7 +911,7 @@ export default function App() {
             leads={leads}
             initialLeadId={followUpLeadId}
             initialGoal={followUpGoal}
-            onSaveDraftAndLogContact={handleSaveDraftAndLogContact}
+            onSaveDraftAndLogContact={handleSaveDraft}
             onUpdateFollowUpPlan={handleUpdateFollowUpPlan}
             onAddLead={handleOpenAddLead}
           />

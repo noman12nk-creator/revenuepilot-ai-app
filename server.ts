@@ -526,7 +526,7 @@ async function startServer() {
           metadata.firebaseUid ??
           customer.external_id;
         const uid = typeof uidValue === "string" ? uidValue.trim() : "";
-        if (!uid || uid.length > 128 || uid.includes("/")) {
+        if (!/^[A-Za-z0-9_-]{1,128}$/.test(uid)) {
           console.error("[Polar webhook] Subscription has no valid Firebase external customer ID.");
           res.status(200).json({ received: true, linked: false });
           return;
@@ -543,11 +543,19 @@ async function startServer() {
           statusFromEvent[eventType] ||
           (typeof data.status === "string" ? data.status : "incomplete");
         const productId = typeof data.product_id === "string" ? data.product_id : "";
-        const metadataPlan = typeof metadata.plan === "string" ? metadata.plan : "";
+        const monthlyProductId = process.env.POLAR_MONTHLY_PRODUCT_ID?.trim();
+        const annualProductId = process.env.POLAR_ANNUAL_PRODUCT_ID?.trim();
         const plan =
-          metadataPlan ||
-          (productId && productId === process.env.POLAR_MONTHLY_PRODUCT_ID ? "monthly" :
-            productId && productId === process.env.POLAR_ANNUAL_PRODUCT_ID ? "annual" : "unknown");
+          productId && productId === monthlyProductId
+            ? "monthly"
+            : productId && productId === annualProductId
+              ? "annual"
+              : null;
+        if (!plan) {
+          console.warn("[Polar webhook] Ignoring a subscription for a product not configured for RevenuePilot.");
+          res.status(200).json({ received: true, linked: false, ignored: "unknown_product" });
+          return;
+        }
         const modifiedAt =
           typeof data.modified_at === "string"
             ? data.modified_at
@@ -637,6 +645,18 @@ async function startServer() {
         return;
       }
       try {
+        const cloudToken = await getGoogleAccessToken();
+        const existingBilling = await getFirestoreDocument(
+          `workspaces/${authRequest.firebaseUid}/billing/current`,
+          cloudToken
+        );
+        if (existingBilling?.fields?.entitled?.booleanValue === true) {
+          res.status(409).json({
+            error: "This workspace already has an active subscription. Open Manage billing to change your plan.",
+          });
+          return;
+        }
+
         const response = await fetch(`${getPolarApiBase()}/checkouts/`, {
           method: "POST",
           headers: {

@@ -814,8 +814,13 @@ async function startServer() {
           }
           const workspace = await getFirestoreDocument(`workspaces/${uid}`, accessToken);
           config.businessName = readStringField(workspace?.fields || {}, "businessName") || "our team";
+          config.generatedEmailSubject = undefined;
+          config.generatedEmailMessage = undefined;
           let idempotencyKey: string | undefined;
           if (candidate.channel === "email") {
+            const generatedCopy = await generateScheduledEmailCopy(candidate, config.businessName);
+            config.generatedEmailSubject = generatedCopy.subject;
+            config.generatedEmailMessage = generatedCopy.message;
             const unsubscribeSecret = process.env.AUTOMATION_UNSUBSCRIBE_SECRET?.trim() || "";
             const appUrl = process.env.APP_URL?.trim().replace(/\/$/, "") || "";
             if (!unsubscribeSecret || !/^https:\/\//i.test(appUrl)) {

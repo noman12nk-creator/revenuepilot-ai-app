@@ -126,6 +126,7 @@ const VERIFIED_PLAN_FEATURES = [
   'Lead & quote pipeline tracking (New, Contacted, Quoted, Won, Lost) with CSV export',
   'Rule-based detection for new inquiries, 48-hour stalled quotes, and overdue repeat visits',
   '10-language AI follow-up drafts plus optional scheduled email follow-ups with explicit customer opt-in and unsubscribe controls',
+  'Per-lead automation controls, due-date scheduling, pause settings, and delivery history',
   'On-demand AI Daily Briefings, Opportunity Recovery Hooks, and AI Business Advisor Q&A',
   'Multi-currency support (USD plus 10 international currencies) across desktop and mobile web',
 ];

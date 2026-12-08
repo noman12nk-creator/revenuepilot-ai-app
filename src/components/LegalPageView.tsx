@@ -88,7 +88,7 @@ const LEGAL_DOCUMENTS: Record<LegalDocumentType, LegalDocumentSpec> = {
           'When using RevenuePilot AI, you agree to comply with all applicable laws and messaging regulations:',
         ],
         bullets: [
-          'You confirm that you have lawful authority and any required customer consent to store contact details and send follow-up communications via SMS, WhatsApp, email, or phone.',
+          'You confirm that you have lawful authority to store customer contact details. Before enabling scheduled email follow-ups, you must record the customer's explicit permission to receive those emails. Customers can withdraw email permission through the unsubscribe link included in every automated follow-up email. You remain responsible for any manual SMS, WhatsApp, email, or phone communications you choose to send.',
           'You will not use the Service to generate or distribute unsolicited bulk spam, deceptive content, unlawful harassment, or malicious links.',
           'You will not attempt to probe, bypass, or interfere with Firebase Authentication, Cloud Firestore security rules, or server-side API authorization controls.',
         ],
@@ -99,7 +99,7 @@ const LEGAL_DOCUMENTS: Record<LegalDocumentType, LegalDocumentSpec> = {
         title: 'AI-Generated Briefings, Playbooks & Message Drafts',
         paragraphs: [
           'RevenuePilot AI uses server-side AI models to generate Daily Executive Briefings, Opportunity Recovery Scans, Business Advisor recommendations, and multilingual customer follow-up drafts based on your workspace inputs.',
-          'AI-generated outputs are provided strictly as operational and drafting assistance. They do not constitute legal, financial, tax, or compliance advice, nor do we guarantee specific sales conversions or revenue outcomes. You remain solely responsible for reviewing and verifying every message—including customer names, quoted prices, and language accuracy—before sending it to a customer.',
+          'AI-generated outputs are provided strictly as operational and drafting assistance. They do not constitute legal, financial, tax, or compliance advice, nor do we guarantee specific sales conversions or revenue outcomes. You remain responsible for reviewing and verifying AI-generated drafts—including customer names, quoted prices, and language accuracy—before sending. Separately, scheduled email follow-ups are sent automatically only for leads you enable after recording explicit customer email permission; each automated email includes an unsubscribe link.',
         ],
       },
       {
@@ -163,6 +163,7 @@ const LEGAL_DOCUMENTS: Record<LegalDocumentType, LegalDocumentSpec> = {
           'Authenticating your identity and enforcing strict per-account workspace isolation.',
           'Synchronizing your leads, pipeline metrics, and business settings across your signed-in devices in real time.',
           'Generating AI Daily Briefings, Opportunity Recovery Angles, Business Advisor recommendations, and multilingual follow-up drafts when you explicitly trigger those features.',
+          'Sending scheduled email follow-ups only for leads you enable after recording explicit customer email permission, and honoring unsubscribe requests.',
           'Enabling subscription checkout, tax invoicing, renewal management, and refund handling through Polar.',
         ],
       },
@@ -176,6 +177,7 @@ const LEGAL_DOCUMENTS: Record<LegalDocumentType, LegalDocumentSpec> = {
         bullets: [
           'Google Firebase (Authentication & Cloud Firestore): Provides user authentication and encrypted cloud database storage.',
           'Google Gemini API (Server-Side AI Generation): When you click to generate a briefing, opportunity scan, advisor response, or customer message, our backend transmits only the necessary workspace context and selected lead fields over encrypted HTTPS to the Google Gemini API to return your requested output. Server-side API keys are never exposed in client browsers.',
+          'Resend (Automated Email Delivery): When you enable scheduled email follow-ups for a lead and record explicit customer permission, RevenuePilot sends the scheduled follow-up email through Resend. The recipient email address, customer name, service details, and message content are processed to deliver the email. Every automated email contains a signed unsubscribe link; an unsubscribe disables email permission for that lead.',
           'Polar.com (Merchant of Record): Processes subscription checkouts for the Monthly ($19 USD per month) and Annual ($190 USD per year) plans, tax compliance, receipts, cancellations, and refunds under Polar’s Privacy Policy.',
         ],
       },

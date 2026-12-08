@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { SUPPORTED_LANGUAGES } from '../data/samplePresets';
 import { generateFollowUpMessage } from '../services/aiService';
-import { BusinessSettings, FollowUpStatus, Lead, LeadStage, SavedDraft } from '../types';
+import { AutomationChannel, BusinessSettings, FollowUpStatus, Lead, LeadStage, SavedDraft } from '../types';
 import { formatCurrency, formatRelativeDays, toLocalDateKey } from '../utils/analytics';
 
 interface FollowUpViewProps {
@@ -19,6 +19,7 @@ interface FollowUpViewProps {
   initialGoal?: string;
   onSaveDraft: (leadId: string, draft: SavedDraft) => void;
   onUpdateFollowUpPlan: (leadId: string, status: FollowUpStatus, nextFollowUpAt: string) => void;
+  onUpdateAutomationSettings: (leadId: string, settings: { enabled: boolean; paused: boolean; channel: AutomationChannel; whatsappOptIn: boolean; emailOptIn: boolean }) => void;
   onRecordRecoveryOutcome: (leadId: string, outcome: 'recovered' | 'not_recovered', recoveredRevenue?: number) => void;
   onAddLead: () => void;
 }
@@ -39,6 +40,7 @@ export const FollowUpView: React.FC<FollowUpViewProps> = ({
   initialGoal,
   onSaveDraft,
   onUpdateFollowUpPlan,
+  onUpdateAutomationSettings,
   onRecordRecoveryOutcome,
   onAddLead,
 }) => {
@@ -379,6 +381,40 @@ export const FollowUpView: React.FC<FollowUpViewProps> = ({
               </div>
             </div>
           )}
+          <div className="rounded-xl border border-slate-200 p-4 space-y-3">
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900">Scheduled automation</h3>
+              <p className="mt-1 text-xs text-slate-500">Only sends when enabled, due, and explicitly opted in. Active subscription and provider setup are also required.</p>
+            </div>
+            <label className="flex items-center gap-2 text-xs text-slate-700">
+              <input type="checkbox" checked={Boolean(selectedLead.automationEnabled)} onChange={(e) => onUpdateAutomationSettings(selectedLead.id, { enabled: e.target.checked, paused: Boolean(selectedLead.automationPaused), channel: selectedLead.automationChannel || 'whatsapp', whatsappOptIn: Boolean(selectedLead.whatsappOptIn), emailOptIn: Boolean(selectedLead.emailOptIn) })} />
+              Enable scheduled follow-ups
+            </label>
+            <label className="flex items-center gap-2 text-xs text-slate-700">
+              <input type="checkbox" checked={Boolean(selectedLead.automationPaused)} onChange={(e) => onUpdateAutomationSettings(selectedLead.id, { enabled: Boolean(selectedLead.automationEnabled), paused: e.target.checked, channel: selectedLead.automationChannel || 'whatsapp', whatsappOptIn: Boolean(selectedLead.whatsappOptIn), emailOptIn: Boolean(selectedLead.emailOptIn) })} />
+              Pause automation
+            </label>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Channel</label>
+              <select value={selectedLead.automationChannel || 'whatsapp'} onChange={(e) => onUpdateAutomationSettings(selectedLead.id, { enabled: Boolean(selectedLead.automationEnabled), paused: Boolean(selectedLead.automationPaused), channel: e.target.value as AutomationChannel, whatsappOptIn: Boolean(selectedLead.whatsappOptIn), emailOptIn: Boolean(selectedLead.emailOptIn) })} className="h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-xs">
+                <option value="whatsapp">WhatsApp</option>
+                <option value="email">Email</option>
+              </select>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <label className="flex items-start gap-2 text-xs text-slate-700">
+                <input type="checkbox" checked={Boolean(selectedLead.whatsappOptIn)} onChange={(e) => onUpdateAutomationSettings(selectedLead.id, { enabled: Boolean(selectedLead.automationEnabled), paused: Boolean(selectedLead.automationPaused), channel: selectedLead.automationChannel || 'whatsapp', whatsappOptIn: e.target.checked, emailOptIn: Boolean(selectedLead.emailOptIn) })} className="mt-0.5" />
+                Customer has opted in to WhatsApp
+              </label>
+              <label className="flex items-start gap-2 text-xs text-slate-700">
+                <input type="checkbox" checked={Boolean(selectedLead.emailOptIn)} onChange={(e) => onUpdateAutomationSettings(selectedLead.id, { enabled: Boolean(selectedLead.automationEnabled), paused: Boolean(selectedLead.automationPaused), channel: selectedLead.automationChannel || 'whatsapp', whatsappOptIn: Boolean(selectedLead.whatsappOptIn), emailOptIn: e.target.checked })} className="mt-0.5" />
+                Customer has opted in to email
+              </label>
+            </div>
+            {selectedLead.automationEnabled && !selectedLead.automationPaused && !(selectedLead.automationChannel === 'email' ? selectedLead.emailOptIn && selectedLead.email : selectedLead.whatsappOptIn && /^\+[1-9]\d{7,14}$/.test(selectedLead.phone.replace(/[^\d+]/g, ''))) && (
+              <p className="text-xs text-amber-700">Not ready to send: confirm channel consent and a valid destination.</p>
+            )}
+          </div>
           <div className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-3 items-end">
             <div>
               <label htmlFor="follow-up-status" className="block text-xs font-medium text-slate-600 mb-1.5">Customer status</label>

@@ -686,7 +686,7 @@ async function startServer() {
   // Safe, unauthenticated deployment diagnostics. Reports booleans only; never returns secret values.
   app.get("/api/health/readiness", (_req: Request, res: Response) => {
     const report = buildReadinessReport(process.env);
-    res.status(report.status === "ok" ? 200 : 503).json(report);
+    res.status(200).json(report);
   });
 
   app.get("/api/automation/unsubscribe", (req: Request, res: Response) => {

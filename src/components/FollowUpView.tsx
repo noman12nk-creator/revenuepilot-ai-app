@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { SUPPORTED_LANGUAGES } from '../data/samplePresets';
 import { generateFollowUpMessage } from '../services/aiService';
-import { BusinessSettings, Lead, LeadStage, SavedDraft } from '../types';
+import { BusinessSettings, FollowUpStatus, Lead, LeadStage, SavedDraft } from '../types';
 import { formatCurrency, formatRelativeDays } from '../utils/analytics';
 
 interface FollowUpViewProps {
@@ -18,6 +18,7 @@ interface FollowUpViewProps {
   initialLeadId: string | null;
   initialGoal?: string;
   onSaveDraftAndLogContact: (leadId: string, draft: SavedDraft) => void;
+  onUpdateFollowUpPlan: (leadId: string, status: FollowUpStatus, nextFollowUpAt: string) => void;
   onAddLead: () => void;
 }
 
@@ -36,6 +37,7 @@ export const FollowUpView: React.FC<FollowUpViewProps> = ({
   initialLeadId,
   initialGoal,
   onSaveDraftAndLogContact,
+  onUpdateFollowUpPlan,
   onAddLead,
 }) => {
   const [selectedLeadId, setSelectedLeadId] = useState<string>(
@@ -55,6 +57,8 @@ export const FollowUpView: React.FC<FollowUpViewProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<boolean>(false);
   const [savedNotice, setSavedNotice] = useState<boolean>(false);
+  const [followUpStatus, setFollowUpStatus] = useState<FollowUpStatus>(selectedLead?.followUpStatus || 'pending');
+  const [nextFollowUpAt, setNextFollowUpAt] = useState<string>(selectedLead?.nextFollowUpAt?.slice(0, 10) || '');
 
   // Quick recipient fields when workspace has 0 saved leads
   const [quickName, setQuickName] = useState<string>('');
@@ -104,6 +108,8 @@ export const FollowUpView: React.FC<FollowUpViewProps> = ({
   const selectedId = selectedLead?.id || '';
   useEffect(() => {
     if (!selectedLead) return;
+    setFollowUpStatus(selectedLead.followUpStatus || 'pending');
+    setNextFollowUpAt(selectedLead.nextFollowUpAt?.slice(0, 10) || '');
     setError(null);
     setCopied(false);
     setSavedNotice(false);
@@ -251,6 +257,39 @@ export const FollowUpView: React.FC<FollowUpViewProps> = ({
             <span>Add Customer Lead</span>
           </button>
         </div>
+      )}
+
+      {selectedLead && (
+        <section className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900">Follow-up tracker</h2>
+              <p className="mt-1 text-xs text-slate-500">Set the next follow-up date and keep the customer journey status accurate.</p>
+            </div>
+            <div className="flex flex-wrap gap-2 text-xs">
+              <span className="rounded-full bg-rose-50 px-3 py-1 text-rose-700">{leads.filter((l) => l.nextFollowUpAt && l.nextFollowUpAt.slice(0, 10) < new Date().toISOString().slice(0, 10) && !['booked', 'closed'].includes(l.followUpStatus || 'pending')).length} overdue</span>
+              <span className="rounded-full bg-amber-50 px-3 py-1 text-amber-700">{leads.filter((l) => l.nextFollowUpAt?.slice(0, 10) === new Date().toISOString().slice(0, 10) && !['booked', 'closed'].includes(l.followUpStatus || 'pending')).length} due today</span>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-3 items-end">
+            <div>
+              <label htmlFor="follow-up-status" className="block text-xs font-medium text-slate-600 mb-1.5">Customer status</label>
+              <select id="follow-up-status" value={followUpStatus} onChange={(e) => setFollowUpStatus(e.target.value as FollowUpStatus)} className="w-full h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm">
+                <option value="pending">Pending follow-up</option>
+                <option value="draft_ready">Draft prepared</option>
+                <option value="contacted">Message sent / contacted</option>
+                <option value="replied">Customer replied</option>
+                <option value="booked">Booking confirmed</option>
+                <option value="closed">Closed / no further action</option>
+              </select>
+            </div>
+            <div>
+              <label htmlFor="next-follow-up-date" className="block text-xs font-medium text-slate-600 mb-1.5">Next follow-up date</label>
+              <input id="next-follow-up-date" type="date" value={nextFollowUpAt} onChange={(e) => setNextFollowUpAt(e.target.value)} className="w-full h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm" />
+            </div>
+            <button type="button" onClick={() => onUpdateFollowUpPlan(selectedLead.id, followUpStatus, nextFollowUpAt)} className="min-h-10 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700">Save plan</button>
+          </div>
+        </section>
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">

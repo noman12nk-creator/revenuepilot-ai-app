@@ -22,6 +22,7 @@ import {
 } from '../lib/firebase';
 
 interface AuthViewProps {
+  initialMode?: AuthMode;
   unverifiedUser: User | null;
   onVerificationConfirmed: () => void;
   onEnterDemoMode?: () => void;
@@ -30,11 +31,12 @@ interface AuthViewProps {
 type AuthMode = 'signin' | 'signup' | 'reset';
 
 export const AuthView: React.FC<AuthViewProps> = ({
+  initialMode = 'signin',
   unverifiedUser,
   onVerificationConfirmed,
   onEnterDemoMode,
 }) => {
-  const [mode, setMode] = useState<AuthMode>('signin');
+  const [mode, setMode] = useState<AuthMode>(initialMode);
   const [ownerName, setOwnerName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');

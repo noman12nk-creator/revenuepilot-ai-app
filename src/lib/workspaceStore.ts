@@ -392,6 +392,11 @@ export async function editLeadDetailsInCloud(
       notes: clampString(leadData.notes, 2000, ''),
       lostReason: clampString(leadData.lostReason, 300, ''),
       isSample: Boolean(leadData.isSample),
+      automationEnabled: Boolean(leadData.automationEnabled),
+      automationPaused: Boolean(leadData.automationPaused),
+      automationChannel: leadData.automationChannel === 'email' ? 'email' : 'whatsapp',
+      whatsappOptIn: Boolean(leadData.whatsappOptIn),
+      emailOptIn: Boolean(leadData.emailOptIn),
       updatedAt: serverTimestamp(),
     });
   } catch (error) {

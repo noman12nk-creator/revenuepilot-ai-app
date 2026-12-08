@@ -736,13 +736,6 @@ async function startServer() {
         return;
       }
       try {
-        const cloudToken = await getGoogleAccessToken();
-        const billing = await getFirestoreDocument(`workspaces/${uid}/billing/current`, cloudToken);
-        const customerId = billing?.fields?.customerId?.stringValue;
-        if (!customerId) {
-          res.status(400).json({ error: "No Polar billing customer is linked to this workspace yet." });
-          return;
-        }
         const response = await fetch(`${getPolarApiBase()}/customer-sessions/`, {
           method: "POST",
           headers: {
@@ -750,7 +743,7 @@ async function startServer() {
             "Content-Type": "application/json",
           },
           body: JSON.stringify({
-            customer_id: customerId,
+            external_customer_id: uid,
             return_url: `${appUrl}/pricing`,
           }),
           signal: AbortSignal.timeout(15000),

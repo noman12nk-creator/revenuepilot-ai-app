@@ -861,7 +861,7 @@ async function startServer() {
           await patchFirestoreFields(relativePath, {
             automationLastError: { stringValue: safeMessage },
             automationLastAttemptAt: { stringValue: new Date().toISOString() },
-            automationFailureCount: { integerValue: String(candidate.failureCount + 1) },
+            automationFailureCount: { integerValue: String((candidate.failureCount || 0) + 1) },
           }, accessToken).catch((writeError) => console.error("[Automation error log failed]:", writeError));
           console.error("[RevenuePilot automated follow-up failed]:", { uid, leadId, error: safeMessage });
         }

@@ -48,6 +48,7 @@ export interface SavedDraft {
 }
 
 export type FollowUpStatus = 'pending' | 'draft_ready' | 'contacted' | 'replied' | 'booked' | 'closed';
+export type AutomationChannel = 'whatsapp' | 'email';
 
 export interface Lead {
   id: string;

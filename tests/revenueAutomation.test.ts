@@ -1,0 +1,49 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { isAutomationEligible, type AutomationCandidate } from "../server/revenueAutomation";
+
+const base: AutomationCandidate = {
+  uid: "owner_1",
+  leadId: "lead_1",
+  name: "Jordan Taylor",
+  phone: "+15550102400",
+  email: "jordan@example.com",
+  service: "Home cleaning",
+  preferredLanguage: "English",
+  channel: "whatsapp",
+  whatsappOptIn: true,
+  emailOptIn: false,
+  automationEnabled: true,
+  automationPaused: false,
+  followUpStatus: "pending",
+  nextFollowUpAt: "2026-01-01",
+  stage: "Quoted",
+};
+
+test("automation sends only when enabled, due, eligible, and opted in", () => {
+  assert.equal(isAutomationEligible(base, new Date("2026-01-02T12:00:00Z")), true);
+});
+
+test("automation is blocked when customer has not opted in", () => {
+  assert.equal(isAutomationEligible({ ...base, whatsappOptIn: false }, new Date("2026-01-02T12:00:00Z")), false);
+});
+
+test("automation is blocked when paused or disabled", () => {
+  const now = new Date("2026-01-02T12:00:00Z");
+  assert.equal(isAutomationEligible({ ...base, automationEnabled: false }, now), false);
+  assert.equal(isAutomationEligible({ ...base, automationPaused: true }, now), false);
+});
+
+test("automation is blocked before the scheduled date and after terminal stages", () => {
+  assert.equal(isAutomationEligible({ ...base, nextFollowUpAt: "2026-01-03" }, new Date("2026-01-02T12:00:00Z")), false);
+  assert.equal(isAutomationEligible({ ...base, stage: "Won" }, new Date("2026-01-02T12:00:00Z")), false);
+  assert.equal(isAutomationEligible({ ...base, followUpStatus: "closed" }, new Date("2026-01-02T12:00:00Z")), false);
+});
+
+test("automation requires a valid destination and prevents repeat sends for the same due date", () => {
+  const now = new Date("2026-01-02T12:00:00Z");
+  assert.equal(isAutomationEligible({ ...base, phone: "555-010-2400" }, now), false);
+  assert.equal(isAutomationEligible({ ...base, lastSentAt: "2026-01-02T10:00:00Z" }, now), false);
+  assert.equal(isAutomationEligible({ ...base, channel: "email", emailOptIn: true }, now), true);
+  assert.equal(isAutomationEligible({ ...base, channel: "email", email: "not-an-email", emailOptIn: true }, now), false);
+});

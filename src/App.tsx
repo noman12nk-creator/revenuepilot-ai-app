@@ -960,6 +960,7 @@ export default function App() {
             initialGoal={followUpGoal}
             onSaveDraft={handleSaveDraft}
             onUpdateFollowUpPlan={handleUpdateFollowUpPlan}
+            onRecordRecoveryOutcome={handleRecordRecoveryOutcome}
             onAddLead={handleOpenAddLead}
           />
         )}

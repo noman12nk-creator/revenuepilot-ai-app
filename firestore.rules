@@ -293,6 +293,21 @@ service cloud.firestore {
             ]) ||
             // Action 3: Edit Full Customer Lead Details via LeadModal
             incoming().diff(existing()).affectedKeys().hasOnly([
+              'stage',
+              'recoveryOutcome',
+              'recoveredRevenue',
+              'recoveryRecordedAt',
+              'updatedAt'
+            ]) ||
+            // Action 4: Record an actual revenue recovery outcome
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'stage',
+              'recoveryOutcome',
+              'recoveredRevenue',
+              'recoveryRecordedAt',
+              'updatedAt'
+            ]) ||
+            incoming().diff(existing()).affectedKeys().hasOnly([
               'name',
               'phone',
               'email',

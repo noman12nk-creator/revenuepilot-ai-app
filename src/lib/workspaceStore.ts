@@ -14,6 +14,7 @@ import {
 } from 'firebase/firestore';
 import { INDUSTRY_OPTIONS } from '../data/samplePresets';
 import {
+  AutomationChannel,
   BusinessSettings,
   IndustryType,
   Lead,

@@ -129,6 +129,11 @@ function buildLeadCreatePayload(uid: string, leadId: string, lead: Lead) {
     recoveryRecordedAt: lead.recoveryRecordedAt ?? '',
     followUpStatus: lead.followUpStatus ?? 'pending',
     nextFollowUpAt: lead.nextFollowUpAt ?? '',
+    automationEnabled: Boolean(lead.automationEnabled),
+    automationPaused: Boolean(lead.automationPaused),
+    automationChannel: lead.automationChannel === 'email' ? 'email' : 'whatsapp',
+    whatsappOptIn: Boolean(lead.whatsappOptIn),
+    emailOptIn: Boolean(lead.emailOptIn),
     hasDraft,
     draftSubject: hasDraft
       ? clampString(lead.lastDraft?.subject, 300, '')
@@ -208,6 +213,11 @@ function mapDocToLead(docId: string, data: DocumentData): Lead {
     recoveryRecordedAt: clampString(data.recoveryRecordedAt, 40, '') || undefined,
     followUpStatus: ['pending', 'draft_ready', 'contacted', 'replied', 'booked', 'closed'].includes(String(data.followUpStatus)) ? data.followUpStatus : 'pending',
     nextFollowUpAt: clampString(data.nextFollowUpAt, 40, '') || undefined,
+    automationEnabled: Boolean(data.automationEnabled),
+    automationPaused: Boolean(data.automationPaused),
+    automationChannel: data.automationChannel === 'email' ? 'email' : 'whatsapp',
+    whatsappOptIn: Boolean(data.whatsappOptIn),
+    emailOptIn: Boolean(data.emailOptIn),
     lastDraft,
   };
 }
@@ -457,6 +467,34 @@ export async function updateLeadFollowUpPlanInCloud(
       ...(['contacted', 'replied', 'booked'].includes(status)
         ? { lastContactedDate: new Date().toISOString() }
         : {}),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, leadPath);
+    throw error;
+  }
+}
+
+export async function updateLeadAutomationSettingsInCloud(
+  uid: string,
+  leadId: string,
+  settings: {
+    enabled: boolean;
+    paused: boolean;
+    channel: AutomationChannel;
+    whatsappOptIn: boolean;
+    emailOptIn: boolean;
+  }
+): Promise<void> {
+  const safeId = sanitizeFirestoreId(leadId);
+  const leadPath = `workspaces/${uid}/leads/${safeId}`;
+  try {
+    await updateDoc(doc(db, 'workspaces', uid, 'leads', safeId), {
+      automationEnabled: settings.enabled,
+      automationPaused: settings.paused,
+      automationChannel: settings.channel,
+      whatsappOptIn: settings.whatsappOptIn,
+      emailOptIn: settings.emailOptIn,
       updatedAt: serverTimestamp(),
     });
   } catch (error) {

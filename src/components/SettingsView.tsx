@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Cloud, Download, Eye, LogOut, RotateCcw } from 'lucide-react';
+import { AlertCircle, Check, CheckCircle2, Cloud, Download, Eye, LogOut, RefreshCw, RotateCcw } from 'lucide-react';
 import {
   CURRENCY_OPTIONS,
   DEFAULT_PLACEHOLDER_BUSINESS_NAME,
@@ -10,6 +10,13 @@ import {
 } from '../data/samplePresets';
 import { BusinessSettings, IndustryType, Lead } from '../types';
 import { exportLeadsToCsv } from '../utils/analytics';
+
+interface LaunchReadinessReport {
+  status: 'ok' | 'attention_required';
+  automationEnabled: boolean;
+  emailAutomationReady: boolean;
+  checks: Record<string, { configured: boolean; requiredFor: string }>;
+}
 
 interface SettingsViewProps {
   settings: BusinessSettings;
@@ -59,6 +66,29 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [confirmPresetId, setConfirmPresetId] = useState<string | null>(null);
   const [confirmClearSample, setConfirmClearSample] = useState(false);
 
+  const [readiness, setReadiness] = useState<LaunchReadinessReport | null>(null);
+  const [readinessLoading, setReadinessLoading] = useState(true);
+  const [readinessError, setReadinessError] = useState('');
+
+  const refreshReadiness = async () => {
+    setReadinessLoading(true);
+    setReadinessError('');
+    try {
+      const response = await fetch('/api/health/readiness', { cache: 'no-store' });
+      if (!response.ok) throw new Error('Readiness check is temporarily unavailable.');
+      const report = (await response.json()) as LaunchReadinessReport;
+      setReadiness(report);
+    } catch {
+      setReadinessError('Could not load live configuration status. Check again after the app server is deployed.');
+    } finally {
+      setReadinessLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void refreshReadiness();
+  }, []);
+
   useEffect(() => {
     setBusinessName(
       getInitialBusinessNameInput(settings.businessName, isDemoMode)
@@ -101,6 +131,44 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           Configure your business identity, currency, default AI output language, and optional demo previews
         </p>
       </div>
+
+      <section className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-4" aria-live="polite">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="font-display text-base sm:text-lg font-semibold text-[#0B192C]">Launch Readiness</h2>
+            <p className="text-xs text-slate-500 mt-0.5">Live server-side checks. Secret values are never displayed.</p>
+          </div>
+          <button type="button" onClick={() => void refreshReadiness()} disabled={readinessLoading} className="min-h-[34px] px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-medium text-slate-700 inline-flex items-center gap-1.5 disabled:opacity-50">
+            <RefreshCw className={`w-3.5 h-3.5 ${readinessLoading ? 'animate-spin' : ''}`} /> Refresh
+          </button>
+        </div>
+        {readinessLoading ? (
+          <p className="text-sm text-slate-500">Checking launch configuration…</p>
+        ) : readinessError ? (
+          <p className="text-sm text-amber-700 flex items-start gap-2"><AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />{readinessError}</p>
+        ) : readiness ? (
+          <>
+            <div className={`rounded-lg px-3.5 py-3 flex items-center gap-2 text-sm font-medium ${readiness.status === 'ok' ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-800'}`}>
+              {readiness.status === 'ok' ? <CheckCircle2 className="w-4 h-4" /> : <AlertCircle className="w-4 h-4" />}
+              {Object.values(readiness.checks).every((check) => check.configured) ? 'All tracked launch integrations are configured' : 'Some launch integrations still need setup'}
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {Object.entries(readiness.checks).map(([key, check]) => (
+                <div key={key} className="flex items-center justify-between gap-3 border border-slate-100 rounded-lg px-3 py-2.5">
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium text-slate-800">{check.requiredFor}</p>
+                    <p className="text-[11px] text-slate-500">{key}</p>
+                  </div>
+                  <span className={`text-[11px] font-semibold whitespace-nowrap ${check.configured ? 'text-emerald-700' : 'text-amber-700'}`}>{check.configured ? 'Configured' : 'Missing'}</span>
+                </div>
+              ))}
+            </div>
+            <p className="text-xs text-slate-500">
+              Email automation: {readiness.emailAutomationReady ? 'configuration complete' : 'not ready'} · Scheduler: {readiness.automationEnabled ? 'enabled' : 'disabled'}
+            </p>
+          </>
+        ) : null}
+      </section>
 
       {/* Business Profile Form */}
       <form

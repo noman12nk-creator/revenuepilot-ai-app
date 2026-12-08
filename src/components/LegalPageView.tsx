@@ -88,7 +88,7 @@ const LEGAL_DOCUMENTS: Record<LegalDocumentType, LegalDocumentSpec> = {
           'When using RevenuePilot AI, you agree to comply with all applicable laws and messaging regulations:',
         ],
         bullets: [
-          'You confirm that you have lawful authority to store customer contact details. Before enabling scheduled email follow-ups, you must record the customer\\'s explicit permission to receive those emails. Customers can withdraw email permission through the unsubscribe link included in every automated follow-up email. You remain responsible for any manual SMS, WhatsApp, email, or phone communications you choose to send.',
+          'You confirm that you have lawful authority to store customer contact details. Before enabling scheduled email follow-ups, you must record the customer\'s explicit permission to receive those emails. Customers can withdraw email permission through the unsubscribe link included in every automated follow-up email. You remain responsible for any manual SMS, WhatsApp, email, or phone communications you choose to send.',
           'You will not use the Service to generate or distribute unsolicited bulk spam, deceptive content, unlawful harassment, or malicious links.',
           'You will not attempt to probe, bypass, or interfere with Firebase Authentication, Cloud Firestore security rules, or server-side API authorization controls.',
         ],

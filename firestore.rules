@@ -147,6 +147,8 @@ service cloud.firestore {
           'recoveryOutcome',
           'recoveredRevenue',
           'recoveryRecordedAt',
+          'followUpStatus',
+          'nextFollowUpAt',
           'hasDraft',
           'draftSubject',
           'draftMessage',
@@ -179,6 +181,8 @@ service cloud.firestore {
         (!('recoveryOutcome' in data) || data.recoveryOutcome == '' || data.recoveryOutcome == 'recovered' || data.recoveryOutcome == 'not_recovered') &&
         (!('recoveredRevenue' in data) || (data.recoveredRevenue is number && data.recoveredRevenue >= 0 && data.recoveredRevenue <= 100000000)) &&
         (!('recoveryRecordedAt' in data) || (data.recoveryRecordedAt is string && data.recoveryRecordedAt.size() <= 40)) &&
+        (!('followUpStatus' in data) || data.followUpStatus == 'pending' || data.followUpStatus == 'draft_ready' || data.followUpStatus == 'contacted' || data.followUpStatus == 'replied' || data.followUpStatus == 'booked' || data.followUpStatus == 'closed') &&
+        (!('nextFollowUpAt' in data) || (data.nextFollowUpAt is string && data.nextFollowUpAt.size() <= 40)) &&
         data.hasDraft is bool &&
         data.draftSubject is string && data.draftSubject.size() <= 300 &&
         data.draftMessage is string && data.draftMessage.size() <= 4000 &&
@@ -299,7 +303,13 @@ service cloud.firestore {
               'recoveryRecordedAt',
               'updatedAt'
             ]) ||
-            // Action 4: Edit Full Customer Lead Details via LeadModal
+            // Action 4: Schedule or update a follow-up plan
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'followUpStatus',
+              'nextFollowUpAt',
+              'updatedAt'
+            ]) ||
+            // Action 5: Edit Full Customer Lead Details via LeadModal
             incoming().diff(existing()).affectedKeys().hasOnly([
               'name',
               'phone',
@@ -319,6 +329,9 @@ service cloud.firestore {
               'recoveredRevenue',
               'recoveryRecordedAt',
               'updatedAt'
+              'recoveryRecordedAt',
+              'followUpStatus',
+              'nextFollowUpAt',
             ])
           ) &&
           isParentWorkspaceOwner(workspaceId);

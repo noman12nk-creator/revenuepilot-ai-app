@@ -4,6 +4,7 @@ import type { NextFunction, Request, Response } from "express";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { GoogleGenAI, Type } from "@google/genai";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 
@@ -17,6 +18,7 @@ const firebaseConfig = JSON.parse(
 const MODEL_NAME = "gemini-3.1-flash-lite";
 const AI_REQUEST_TIMEOUT_MS = 20000;
 const FIREBASE_PROJECT_ID = firebaseConfig.projectId;
+const FIREBASE_DATABASE_ID = (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId || "(default)";
 const FIREBASE_JWKS = createRemoteJWKSet(
   new URL(
     "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com"
@@ -122,6 +124,165 @@ async function requireFirebaseAuth(
   } catch {
     res.status(401).json({
       error: "Invalid or expired session token. Please sign in again.",
+    });
+  }
+}
+
+type FirestoreRestValue = {
+  stringValue?: string;
+  booleanValue?: boolean;
+  timestampValue?: string;
+  nullValue?: null;
+};
+type FirestoreRestDocument = { fields?: Record<string, FirestoreRestValue> };
+
+function firestoreDocumentUrl(documentPath: string): string {
+  const encodedPath = documentPath.split("/").map(encodeURIComponent).join("/");
+  return `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(FIREBASE_PROJECT_ID)}/databases/${encodeURIComponent(FIREBASE_DATABASE_ID)}/documents/${encodedPath}`;
+}
+
+async function getGoogleAccessToken(): Promise<string> {
+  const response = await fetch(
+    "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token",
+    {
+      headers: { "Metadata-Flavor": "Google" },
+      signal: AbortSignal.timeout(5000),
+    }
+  );
+  if (!response.ok) {
+    throw new Error("Could not obtain the Cloud Run service identity token.");
+  }
+  const tokenData = (await response.json()) as { access_token?: string };
+  if (!tokenData.access_token) {
+    throw new Error("Cloud Run did not return an access token.");
+  }
+  return tokenData.access_token;
+}
+
+async function getFirestoreDocument(
+  documentPath: string,
+  accessToken: string
+): Promise<FirestoreRestDocument | null> {
+  const response = await fetch(firestoreDocumentUrl(documentPath), {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    signal: AbortSignal.timeout(10000),
+  });
+  if (response.status === 404) return null;
+  if (!response.ok) {
+    throw new Error(`Firestore read failed with status ${response.status}.`);
+  }
+  return (await response.json()) as FirestoreRestDocument;
+}
+
+async function writeFirestoreDocument(
+  documentPath: string,
+  fields: Record<string, FirestoreRestValue>,
+  accessToken: string
+): Promise<void> {
+  const response = await fetch(firestoreDocumentUrl(documentPath), {
+    method: "PATCH",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ fields }),
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!response.ok) {
+    throw new Error(`Firestore write failed with status ${response.status}.`);
+  }
+}
+
+function verifyPolarWebhook(
+  rawBody: Buffer,
+  headers: Request["headers"],
+  secret: string
+): { valid: boolean; eventId: string | null } {
+  const eventId = headers["webhook-id"];
+  const timestampHeader = headers["webhook-timestamp"];
+  const signatureHeader = headers["webhook-signature"];
+  if (
+    typeof eventId !== "string" ||
+    typeof timestampHeader !== "string" ||
+    typeof signatureHeader !== "string"
+  ) {
+    return { valid: false, eventId: null };
+  }
+
+  const timestamp = Number(timestampHeader);
+  if (!Number.isFinite(timestamp) || Math.abs(Date.now() / 1000 - timestamp) > 300) {
+    return { valid: false, eventId };
+  }
+
+  const signedPayload = Buffer.concat([
+    Buffer.from(`${eventId}.${timestampHeader}.`, "utf8"),
+    rawBody,
+  ]);
+  const signatureParts = signatureHeader.split(/\s+/).filter(Boolean);
+  const suppliedSignatures = signatureParts
+    .map((part) => part.split(",", 2))
+    .filter(([version, signature]) => version === "v1" && Boolean(signature))
+    .map(([, signature]) => Buffer.from(signature, "base64"));
+
+  const keys = [Buffer.from(secret, "utf8")];
+  const secretPrefix = secret.startsWith("whsec_")
+    ? "whsec_"
+    : secret.startsWith("polar_whs_")
+      ? "polar_whs_"
+      : null;
+  if (secretPrefix) {
+    const decodedKey = Buffer.from(secret.slice(secretPrefix.length), "base64");
+    if (decodedKey.length > 0) keys.push(decodedKey);
+  }
+
+  for (const key of keys) {
+    const expected = createHmac("sha256", key).update(signedPayload).digest();
+    for (const supplied of suppliedSignatures) {
+      if (supplied.length === expected.length && timingSafeEqual(supplied, expected)) {
+        return { valid: true, eventId };
+      }
+    }
+  }
+  return { valid: false, eventId };
+}
+
+function getPolarApiBase(): string {
+  return process.env.POLAR_ENVIRONMENT?.trim().toLowerCase() === "sandbox"
+    ? "https://sandbox-api.polar.sh/v1"
+    : "https://api.polar.sh/v1";
+}
+
+async function requireActiveSubscription(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  if (process.env.ENFORCE_PAID_AI !== "true") {
+    next();
+    return;
+  }
+  const uid = (req as AuthenticatedRequest).firebaseUid;
+  if (!uid) {
+    res.status(401).json({ error: "Authentication required." });
+    return;
+  }
+  try {
+    const accessToken = await getGoogleAccessToken();
+    const billing = await getFirestoreDocument(
+      `workspaces/${uid}/billing/current`,
+      accessToken
+    );
+    if (billing?.fields?.entitled?.booleanValue !== true) {
+      res.status(402).json({
+        error: "An active RevenuePilot subscription is required to use AI features. Visit Pricing to subscribe.",
+      });
+      return;
+    }
+    next();
+  } catch (error) {
+    console.error("[RevenuePilot Billing Check]:", error);
+    res.status(500).json({
+      error: "Subscription status could not be verified. Please try again shortly.",
     });
   }
 }
@@ -324,14 +485,269 @@ function validateDailyBriefing(raw: Partial<DailyBriefingPayload> | null | undef
 
 async function startServer() {
   const app = express();
+
+  app.post(
+    "/api/webhooks/polar",
+    express.raw({ type: "application/json", limit: "1mb" }),
+    async (req: Request, res: Response) => {
+      const secret = process.env.POLAR_WEBHOOK_SECRET?.trim();
+      if (!secret) {
+        res.status(500).json({ error: "Polar webhook secret is not configured." });
+        return;
+      }
+      const rawBody = Buffer.isBuffer(req.body) ? req.body : Buffer.from("");
+      const verification = verifyPolarWebhook(rawBody, req.headers, secret);
+      if (!verification.valid || !verification.eventId) {
+        res.status(400).json({ error: "Invalid Polar webhook signature." });
+        return;
+      }
+
+      try {
+        const event = JSON.parse(rawBody.toString("utf8")) as {
+          type?: string;
+          timestamp?: string;
+          data?: Record<string, unknown>;
+        };
+        const eventType = typeof event.type === "string" ? event.type : "";
+        if (!eventType.startsWith("subscription.")) {
+          res.status(200).json({ received: true });
+          return;
+        }
+
+        const data = event.data || {};
+        const metadata = (data.metadata && typeof data.metadata === "object"
+          ? data.metadata
+          : {}) as Record<string, unknown>;
+        const customer = (data.customer && typeof data.customer === "object"
+          ? data.customer
+          : {}) as Record<string, unknown>;
+        const uidValue =
+          data.external_customer_id ??
+          metadata.firebaseUid ??
+          customer.external_id;
+        const uid = typeof uidValue === "string" ? uidValue.trim() : "";
+        if (!uid || uid.length > 128 || uid.includes("/")) {
+          console.error("[Polar webhook] Subscription has no valid Firebase external customer ID.");
+          res.status(200).json({ received: true, linked: false });
+          return;
+        }
+
+        const statusFromEvent: Record<string, string> = {
+          "subscription.active": "active",
+          "subscription.uncanceled": "active",
+          "subscription.canceled": "canceled",
+          "subscription.past_due": "past_due",
+          "subscription.revoked": "revoked",
+        };
+        const status =
+          typeof data.status === "string"
+            ? data.status
+            : statusFromEvent[eventType] || "incomplete";
+        const productId = typeof data.product_id === "string" ? data.product_id : "";
+        const metadataPlan = typeof metadata.plan === "string" ? metadata.plan : "";
+        const plan =
+          metadataPlan ||
+          (productId && productId === process.env.POLAR_MONTHLY_PRODUCT_ID ? "monthly" :
+            productId && productId === process.env.POLAR_ANNUAL_PRODUCT_ID ? "annual" : "unknown");
+        const modifiedAt =
+          typeof data.modified_at === "string"
+            ? data.modified_at
+            : typeof event.timestamp === "string"
+              ? event.timestamp
+              : new Date().toISOString();
+
+        const accessToken = await getGoogleAccessToken();
+        const billingPath = `workspaces/${uid}/billing/current`;
+        const existing = await getFirestoreDocument(billingPath, accessToken);
+        const existingModifiedAt =
+          existing?.fields?.subscriptionModifiedAt?.timestampValue || "";
+        if (existingModifiedAt && modifiedAt < existingModifiedAt) {
+          res.status(200).json({ received: true, ignored: "stale_event" });
+          return;
+        }
+
+        const isEntitled = status === "active" || status === "trialing";
+        const currentPeriodEnd =
+          typeof data.current_period_end === "string" ? data.current_period_end : null;
+        const customerId =
+          typeof data.customer_id === "string"
+            ? data.customer_id
+            : typeof customer.id === "string"
+              ? customer.id
+              : "";
+        const now = new Date().toISOString();
+
+        await writeFirestoreDocument(
+          billingPath,
+          {
+            ownerId: { stringValue: uid },
+            provider: { stringValue: "polar" },
+            status: { stringValue: status },
+            plan: { stringValue: plan },
+            entitled: { booleanValue: isEntitled },
+            subscriptionId: {
+              stringValue: typeof data.id === "string" ? data.id : "",
+            },
+            customerId: { stringValue: customerId },
+            productId: { stringValue: productId },
+            currentPeriodEnd: currentPeriodEnd
+              ? { timestampValue: currentPeriodEnd }
+              : { nullValue: null },
+            cancelAtPeriodEnd: {
+              booleanValue: data.cancel_at_period_end === true,
+            },
+            subscriptionModifiedAt: { timestampValue: modifiedAt },
+            lastWebhookEventId: { stringValue: verification.eventId },
+            updatedAt: { timestampValue: now },
+          },
+          accessToken
+        );
+
+        res.status(200).json({ received: true });
+      } catch (error) {
+        console.error("[Polar webhook processing failed]:", error);
+        res.status(500).json({ error: "Polar webhook could not be processed." });
+      }
+    }
+  );
+
   app.use(express.json({ limit: "1mb" }));
 
   app.get("/api/health", (_req: Request, res: Response) => {
     res.json({ status: "ok" });
   });
 
+  app.post(
+    "/api/billing/checkout",
+    requireFirebaseAuth,
+    async (req: Request, res: Response) => {
+      const authRequest = req as AuthenticatedRequest;
+      const plan = req.body?.plan;
+      const productId =
+        plan === "monthly"
+          ? process.env.POLAR_MONTHLY_PRODUCT_ID
+          : plan === "annual"
+            ? process.env.POLAR_ANNUAL_PRODUCT_ID
+            : undefined;
+      const accessToken = process.env.POLAR_ACCESS_TOKEN?.trim();
+      const appUrl = process.env.APP_URL?.trim().replace(/\/$/, "");
+      if (!productId || !accessToken || !appUrl || !/^https:\/\//i.test(appUrl)) {
+        res.status(500).json({
+          error: "Subscription checkout is not configured yet. Please contact the workspace administrator.",
+        });
+        return;
+      }
+      try {
+        const response = await fetch(`${getPolarApiBase()}/checkouts/`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            products: [productId],
+            external_customer_id: authRequest.firebaseUid,
+            customer_email: authRequest.firebaseEmail,
+            metadata: {
+              firebaseUid: authRequest.firebaseUid,
+              plan,
+            },
+            success_url: `${appUrl}/pricing?checkout_id={CHECKOUT_ID}`,
+            return_url: `${appUrl}/pricing`,
+            allow_trial: false,
+            locale: "en",
+          }),
+          signal: AbortSignal.timeout(15000),
+        });
+        const result = (await response.json()) as { url?: string; detail?: unknown };
+        if (!response.ok || typeof result.url !== "string") {
+          console.error("[Polar checkout failed]:", response.status, result.detail || "No checkout URL returned.");
+          res.status(500).json({ error: "Polar could not create a checkout session. Check the billing configuration." });
+          return;
+        }
+        res.json({ url: result.url });
+      } catch (error) {
+        console.error("[Polar checkout request failed]:", error);
+        res.status(500).json({ error: "Could not start subscription checkout. Please try again." });
+      }
+    }
+  );
+
+  app.get(
+    "/api/billing/status",
+    requireFirebaseAuth,
+    async (req: Request, res: Response) => {
+      try {
+        const uid = (req as AuthenticatedRequest).firebaseUid;
+        if (!uid) {
+          res.status(401).json({ error: "Authentication required." });
+          return;
+        }
+        const accessToken = await getGoogleAccessToken();
+        const billing = await getFirestoreDocument(`workspaces/${uid}/billing/current`, accessToken);
+        const fields = billing?.fields || {};
+        res.json({
+          status: fields.status?.stringValue || "inactive",
+          plan: fields.plan?.stringValue || null,
+          entitled: fields.entitled?.booleanValue === true,
+          currentPeriodEnd: fields.currentPeriodEnd?.timestampValue || null,
+          cancelAtPeriodEnd: fields.cancelAtPeriodEnd?.booleanValue === true,
+          customerId: fields.customerId?.stringValue || null,
+        });
+      } catch (error) {
+        console.error("[Billing status read failed]:", error);
+        res.status(500).json({ error: "Could not read subscription status." });
+      }
+    }
+  );
+
+  app.post(
+    "/api/billing/portal",
+    requireFirebaseAuth,
+    async (req: Request, res: Response) => {
+      const uid = (req as AuthenticatedRequest).firebaseUid;
+      const accessToken = process.env.POLAR_ACCESS_TOKEN?.trim();
+      const appUrl = process.env.APP_URL?.trim().replace(/\/$/, "");
+      if (!uid || !accessToken || !appUrl || !/^https:\/\//i.test(appUrl)) {
+        res.status(500).json({ error: "Billing portal is not configured." });
+        return;
+      }
+      try {
+        const cloudToken = await getGoogleAccessToken();
+        const billing = await getFirestoreDocument(`workspaces/${uid}/billing/current`, cloudToken);
+        const customerId = billing?.fields?.customerId?.stringValue;
+        if (!customerId) {
+          res.status(400).json({ error: "No Polar billing customer is linked to this workspace yet." });
+          return;
+        }
+        const response = await fetch(`${getPolarApiBase()}/customer-sessions/`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            customer_id: customerId,
+            return_url: `${appUrl}/pricing`,
+          }),
+          signal: AbortSignal.timeout(15000),
+        });
+        const result = (await response.json()) as { customer_portal_url?: string; detail?: unknown };
+        if (!response.ok || typeof result.customer_portal_url !== "string") {
+          console.error("[Polar portal failed]:", response.status, result.detail || "No portal URL returned.");
+          res.status(500).json({ error: "Polar could not open the billing portal." });
+          return;
+        }
+        res.json({ url: result.customer_portal_url });
+      } catch (error) {
+        console.error("[Polar portal request failed]:", error);
+        res.status(500).json({ error: "Could not open billing management. Please try again." });
+      }
+    }
+  );
+
   // Require verified Firebase identity and apply a per-user AI request guard.
-  app.use("/api/ai", requireFirebaseAuth, enforceAiRateLimit);
+  app.use("/api/ai", requireFirebaseAuth, enforceAiRateLimit, requireActiveSubscription);
 
   // 1. Daily Executive Business Briefing
   app.post("/api/ai/daily-briefing", async (req: Request, res: Response) => {

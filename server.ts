@@ -589,6 +589,10 @@ async function startServer() {
     async (req: Request, res: Response) => {
       const authRequest = req as AuthenticatedRequest;
       const plan = req.body?.plan;
+      if (plan !== "monthly" && plan !== "annual") {
+        res.status(400).json({ error: "Select a valid subscription plan." });
+        return;
+      }
       const productId =
         plan === "monthly"
           ? process.env.POLAR_MONTHLY_PRODUCT_ID

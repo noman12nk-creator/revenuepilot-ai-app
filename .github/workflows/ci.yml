@@ -55,12 +55,26 @@ jobs:
         run: |
           docker run -d --name revenuepilot-ai-smoke -p 8080:8080 -e NODE_ENV=production -e PORT=8080 revenuepilot-ai:ci
           for attempt in $(seq 1 20); do
-            if curl --fail --silent http://127.0.0.1:8080/api/health; then
-              docker rm -f revenuepilot-ai-smoke
-              exit 0
+            if curl --fail --silent http://127.0.0.1:8080/api/health >/dev/null; then
+              break
             fi
             sleep 1
           done
-          docker logs revenuepilot-ai-smoke
+          if ! curl --fail --silent http://127.0.0.1:8080/api/health >/dev/null; then
+            docker logs revenuepilot-ai-smoke
+            docker rm -f revenuepilot-ai-smoke
+            exit 1
+          fi
+          readiness="$(curl --fail --silent http://127.0.0.1:8080/api/health/readiness)"
+          printf '%s' "$readiness" | bun -e '
+            const report = JSON.parse(await Bun.stdin.text());
+            if (!report.checks || typeof report.emailAutomationReady !== "boolean" || typeof report.automationEnabled !== "boolean") {
+              throw new Error("Readiness endpoint returned an invalid response shape");
+            }
+            for (const [name, check] of Object.entries(report.checks)) {
+              if (typeof check.configured !== "boolean" || typeof check.requiredFor !== "string") {
+                throw new Error(`Invalid readiness check: ${name}`);
+              }
+            }
+          '
           docker rm -f revenuepilot-ai-smoke
-          exit 1

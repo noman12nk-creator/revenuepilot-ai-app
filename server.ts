@@ -5,6 +5,7 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { verifyPolarWebhook } from "./server/polarWebhook";
+import { createAutomationUnsubscribeToken, verifyAutomationUnsubscribeToken } from "./server/automationUnsubscribe";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { deliverAutomatedFollowUp, isAutomationEligible, type AutomationCandidate, type DeliveryConfig } from "./server/revenueAutomation";
 import { GoogleGenAI, Type } from "@google/genai";
@@ -611,9 +612,51 @@ async function startServer() {
   );
 
   app.use(express.json({ limit: "1mb" }));
+  app.use(express.urlencoded({ extended: false, limit: "10kb" }));
 
   app.get("/api/health", (_req: Request, res: Response) => {
     res.json({ status: "ok" });
+  });
+
+  app.get("/api/automation/unsubscribe", (req: Request, res: Response) => {
+    const token = typeof req.query.token === "string" ? req.query.token : "";
+    const secret = process.env.AUTOMATION_UNSUBSCRIBE_SECRET?.trim() || "";
+    if (!verifyAutomationUnsubscribeToken(token, secret)) {
+      res.status(400).type("html").send("<h1>Unsubscribe link expired or invalid</h1><p>Please contact the business directly to update your email preferences.</p>");
+      return;
+    }
+    res.type("html").send(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Email preferences</title><body style="font-family:system-ui;max-width:520px;margin:12vh auto;padding:24px;color:#202938"><h1>Stop follow-up emails?</h1><p>Confirm below and RevenuePilot will stop automated follow-up emails for this contact.</p><form method="post" action="/api/automation/unsubscribe?token=${encodeURIComponent(token)}"><button style="padding:12px 18px;border:0;border-radius:8px;background:#27364b;color:white;font-size:16px" type="submit">Unsubscribe from emails</button></form></body></html>`);
+  });
+
+  app.post("/api/automation/unsubscribe", async (req: Request, res: Response) => {
+    const token = typeof req.query.token === "string" ? req.query.token : "";
+    const secret = process.env.AUTOMATION_UNSUBSCRIBE_SECRET?.trim() || "";
+    const payload = verifyAutomationUnsubscribeToken(token, secret);
+    if (!payload) {
+      res.status(400).type("html").send("<h1>Unsubscribe link expired or invalid</h1>");
+      return;
+    }
+    try {
+      const accessToken = await getGoogleAccessToken();
+      const leadPath = `workspaces/${payload.uid}/leads/${payload.leadId}`;
+      const lead = await getFirestoreDocument(leadPath, accessToken);
+      const fields = lead?.fields || {};
+      if (!lead || readStringField(fields, "email").trim().toLowerCase() !== payload.email) {
+        res.status(404).type("html").send("<h1>Contact not found</h1><p>Your email preference could not be updated. Please contact the business directly.</p>");
+        return;
+      }
+      const updates: Record<string, FirestoreRestValue> = {
+        emailOptIn: { booleanValue: false },
+      };
+      if (readStringField(fields, "automationChannel") === "email") {
+        updates.automationPaused = { booleanValue: true };
+      }
+      await patchFirestoreFields(leadPath, updates, accessToken);
+      res.status(200).type("html").send("<h1>You are unsubscribed</h1><p>Automated follow-up emails for this contact have been turned off.</p>");
+    } catch (error) {
+      console.error("[RevenuePilot email unsubscribe failed]:", error);
+      res.status(500).type("html").send("<h1>Could not update email preferences</h1><p>Please try again later or contact the business directly.</p>");
+    }
   });
 
   // Cloud Scheduler calls this endpoint every few minutes. It is protected by
@@ -708,7 +751,23 @@ async function startServer() {
           }
           const workspace = await getFirestoreDocument(`workspaces/${uid}`, accessToken);
           config.businessName = readStringField(workspace?.fields || {}, "businessName") || "our team";
-          const delivery = await deliverAutomatedFollowUp(candidate, config);
+          let idempotencyKey: string | undefined;
+          if (candidate.channel === "email") {
+            const unsubscribeSecret = process.env.AUTOMATION_UNSUBSCRIBE_SECRET?.trim() || "";
+            const appUrl = process.env.APP_URL?.trim().replace(/\\/$/, "") || "";
+            if (!unsubscribeSecret || !/^https:\\/\\//i.test(appUrl)) {
+              throw new Error("Email automation requires APP_URL and AUTOMATION_UNSUBSCRIBE_SECRET so every message includes a working unsubscribe link.");
+            }
+            const token = createAutomationUnsubscribeToken(
+              { uid, leadId, email: candidate.email },
+              unsubscribeSecret,
+            );
+            config.unsubscribeUrl = `${appUrl}/api/automation/unsubscribe?token=${encodeURIComponent(token)}`;
+            idempotencyKey = createHash("sha256")
+              .update(`revenuepilot:${uid}:${leadId}:${candidate.nextFollowUpAt}`)
+              .digest("hex");
+          }
+          const delivery = await deliverAutomatedFollowUp(candidate, config, fetch, idempotencyKey);
           const sentAt = new Date().toISOString();
           await patchFirestoreFields(relativePath, {
             followUpStatus: { stringValue: "contacted" },

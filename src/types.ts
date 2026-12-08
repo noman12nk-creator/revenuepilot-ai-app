@@ -65,6 +65,9 @@ export interface Lead {
   lostReason?: string;
   isSample?: boolean;
   lastDraft?: SavedDraft;
+  recoveryOutcome?: 'recovered' | 'not_recovered';
+  recoveredRevenue?: number;
+  recoveryRecordedAt?: string;
 }
 
 export type OpportunityCategory =

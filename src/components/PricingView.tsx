@@ -100,6 +100,7 @@ const PricingView: React.FC<PricingViewProps> = ({
     entitled: boolean;
     currentPeriodEnd: string | null;
     cancelAtPeriodEnd: boolean;
+    customerId?: string | null;
   } | null>(null);
   const [portalLoading, setPortalLoading] = useState(false);
 
@@ -145,6 +146,10 @@ const PricingView: React.FC<PricingViewProps> = ({
   };
 
   const handleSelectPlan = async (plan: SubscriptionPlanInterval) => {
+    if (billingStatus?.entitled) {
+      setCheckoutError('Your workspace already has an active plan. Use Manage billing to update it.');
+      return;
+    }
     const currentUser = auth.currentUser;
     if (!isAuthenticated || !currentUser) {
       window.location.assign('/login');
@@ -274,11 +279,11 @@ const PricingView: React.FC<PricingViewProps> = ({
         </div>
       )}
 
-      {billingStatus?.entitled && (
+      {billingStatus?.customerId && (
         <section className="max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-5">
           <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="text-sm font-semibold text-emerald-900">Subscription active</p>
+              <p className="text-sm font-semibold text-emerald-900">{billingStatus.entitled ? "Subscription active" : `Subscription status: ${billingStatus.status}`}</p>
               <p className="mt-1 text-xs text-emerald-800">
                 {billingStatus.plan === 'annual' ? 'Annual plan' : billingStatus.plan === 'monthly' ? 'Monthly plan' : 'RevenuePilot plan'}
                 {billingStatus.currentPeriodEnd ? ` · Current period ends ${new Date(billingStatus.currentPeriodEnd).toLocaleDateString()}` : ''}
@@ -362,14 +367,14 @@ const PricingView: React.FC<PricingViewProps> = ({
               <div className="mt-8 pt-6 border-t border-slate-100">
                 <button
                   type="button"
-                  disabled={loadingPlan !== null}
+                  disabled={loadingPlan !== null || billingStatus?.entitled === true}
                   onClick={() => handleSelectPlan('monthly')}
                   className="w-full min-h-[46px] px-5 py-2.5 bg-[#0B192C] hover:bg-slate-800 disabled:opacity-60 text-white text-sm font-semibold rounded-lg inline-flex items-center justify-center gap-2"
                 >
                   <span>
                     {loadingPlan === 'monthly'
                       ? 'Opening Checkout...'
-                      : auth.currentUser ? 'Subscribe Monthly — $19/mo' : 'Sign in to Subscribe'}
+                      : billingStatus?.entitled ? 'Plan Active — Manage Billing' : auth.currentUser ? 'Subscribe Monthly — $19/mo' : 'Sign in to Subscribe'}
                   </span>
 
                   <ArrowRight className="w-4 h-4" />
@@ -432,7 +437,7 @@ const PricingView: React.FC<PricingViewProps> = ({
                   <span>
                     {loadingPlan === 'annual'
                       ? 'Opening Checkout...'
-                      : auth.currentUser ? 'Subscribe Annually — $190/yr' : 'Sign in to Subscribe'}
+                      : billingStatus?.entitled ? 'Plan Active — Manage Billing' : auth.currentUser ? 'Subscribe Annually — $190/yr' : 'Sign in to Subscribe'}
                   </span>
 
                   <ArrowRight className="w-4 h-4" />

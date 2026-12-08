@@ -27,6 +27,7 @@ export interface DeliveryConfig {
   resendApiKey?: string;
   emailFrom?: string;
   businessName?: string;
+  unsubscribeUrl?: string;
 }
 
 export function isAutomationEligible(candidate: AutomationCandidate, now = new Date()): boolean {
@@ -55,6 +56,7 @@ export async function deliverAutomatedFollowUp(
   candidate: AutomationCandidate,
   config: DeliveryConfig,
   fetcher: typeof fetch = fetch,
+  idempotencyKey?: string,
 ): Promise<{ providerMessageId: string }> {
   const message = buildFollowUpMessage(candidate, config.businessName);
   if (candidate.channel === "whatsapp") {
@@ -105,8 +107,17 @@ export async function deliverAutomatedFollowUp(
       from,
       to: [candidate.email.trim()],
       subject: `Following up on ${candidate.service}`,
-      text: message,
+      text: config.unsubscribeUrl
+        ? `${message}\n\nIf you no longer want follow-up emails, unsubscribe here: ${config.unsubscribeUrl}`
+        : message,
+      headers: config.unsubscribeUrl
+        ? {
+            "List-Unsubscribe": `<${config.unsubscribeUrl}>`,
+            "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+          }
+        : undefined,
     }),
+    ...(idempotencyKey ? { headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", "Idempotency-Key": idempotencyKey } } : {}),
     signal: AbortSignal.timeout(12000),
   });
   const data = await response.json() as { id?: string; message?: string };

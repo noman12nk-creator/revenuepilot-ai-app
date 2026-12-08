@@ -125,7 +125,8 @@ const VERIFIED_PLAN_FEATURES = [
   'Private Cloud Firestore workspace isolated to your verified account',
   'Lead & quote pipeline tracking (New, Contacted, Quoted, Won, Lost) with CSV export',
   'Rule-based detection for new inquiries, 48-hour stalled quotes, and overdue repeat visits',
-  'AI Follow-Up Studio across 10 languages for WhatsApp / SMS, Email, and Call Scripts',
+  '10-language AI follow-up drafts plus optional scheduled email follow-ups with explicit customer opt-in and unsubscribe controls',
+  'Per-lead automation controls, due-date scheduling, pause settings, and delivery history',
   'On-demand AI Daily Briefings, Opportunity Recovery Hooks, and AI Business Advisor Q&A',
   'Multi-currency support (USD plus 10 international currencies) across desktop and mobile web',
 ];
@@ -172,7 +173,7 @@ const WORKSPACE_MODULES: Array<{
       'One-click handoff opens AI Follow-Up Studio pre-filled with that customer and goal.',
     ],
     workflowNote:
-      'Opportunity detection runs automatically on your logged dates; marking a lead contacted or sending outreach stays under your manual control.',
+      'Opportunity detection runs automatically. You can review drafts manually or enable scheduled email follow-ups per lead after recording customer consent.',
   },
   {
     key: 'leads',
@@ -206,7 +207,7 @@ const WORKSPACE_MODULES: Array<{
       'Editable message composer with word count, Copy Message button, and Save Draft & Log Contact.',
     ],
     workflowNote:
-      'Manual review mode: messages are never sent automatically. You edit and copy the final text into your own email, SMS, or WhatsApp app.',
+      'AI drafts remain under your review. Separately, scheduled email follow-ups can send automatically only for leads you enable with explicit customer email opt-in; every automated email includes an unsubscribe link.',
   },
   {
     key: 'advisor',
@@ -300,7 +301,7 @@ const FAQ_ENTRIES = [
   {
     question: 'How does the AI assistance work?',
     answer:
-      'When a signed-in user with a verified account clicks to generate a follow-up draft, daily briefing, opportunity hook, or advisor response, our server sends the workspace profile and selected lead context over HTTPS to the Google Gemini API and returns structured suggestions. API keys remain strictly on the server, and messages are never sent automatically—you always review, edit, and copy drafts yourself.',
+      'When a signed-in user with a verified account clicks to generate a follow-up draft, daily briefing, opportunity hook, or advisor response, our server sends the workspace profile and selected lead context over HTTPS to the Google Gemini API and returns structured suggestions. API keys remain strictly on the server. AI-generated drafts are reviewed by you; separately, scheduled email follow-ups are sent only for leads you enable with explicit customer email opt-in and each message includes an unsubscribe link.',
   },
   {
     question: 'What happens after signup?',
@@ -1090,8 +1091,8 @@ const handleSelectPlan = (plan: 'monthly' | 'annual') => {
                       </h3>
                       <p className="mt-0.5 text-sm text-slate-600">
                         Choose a sample lead, language, and channel. Edit the text
-                        freely and copy when ready—messages never send
-                        automatically.
+                        freely and copy when ready. Scheduled email automation is
+                        configured separately for opted-in leads in your workspace.
                       </p>
                     </div>
                   </div>
@@ -1430,10 +1431,9 @@ const handleSelectPlan = (plan: 'monthly' | 'annual') => {
                   Follow Up Smarter
                 </h3>
                 <p className="text-sm text-slate-600 leading-relaxed">
-                  Prepare relevant WhatsApp, SMS, email, or phone call messages
-                  tailored to each lead’s service and quote in up to 10
-                  languages, ready for you to review, edit, and copy when
-                  sending.
+                  Prepare relevant email or phone follow-up drafts tailored to each lead’s
+                  service and quote in up to 10 languages. Enable scheduled email
+                  follow-ups separately when the customer has opted in.
                 </p>
               </div>
 

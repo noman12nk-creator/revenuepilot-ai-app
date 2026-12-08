@@ -8,6 +8,7 @@ import { verifyPolarWebhook } from "./server/polarWebhook";
 import { createAutomationUnsubscribeToken, verifyAutomationUnsubscribeToken } from "./server/automationUnsubscribe";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { deliverAutomatedFollowUp, isAutomationEligible, type AutomationCandidate, type DeliveryConfig } from "./server/revenueAutomation";
+import { buildReadinessReport } from "./server/readiness";
 import { GoogleGenAI, Type } from "@google/genai";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 
@@ -680,6 +681,12 @@ async function startServer() {
 
   app.get("/api/health", (_req: Request, res: Response) => {
     res.json({ status: "ok" });
+  });
+
+  // Safe, unauthenticated deployment diagnostics. Reports booleans only; never returns secret values.
+  app.get("/api/health/readiness", (_req: Request, res: Response) => {
+    const report = buildReadinessReport(process.env);
+    res.status(report.status === "ok" ? 200 : 503).json(report);
   });
 
   app.get("/api/automation/unsubscribe", (req: Request, res: Response) => {

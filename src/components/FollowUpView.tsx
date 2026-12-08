@@ -19,6 +19,7 @@ interface FollowUpViewProps {
   initialGoal?: string;
   onSaveDraft: (leadId: string, draft: SavedDraft) => void;
   onUpdateFollowUpPlan: (leadId: string, status: FollowUpStatus, nextFollowUpAt: string) => void;
+  onRecordRecoveryOutcome: (leadId: string, outcome: 'recovered' | 'not_recovered', recoveredRevenue?: number) => void;
   onAddLead: () => void;
 }
 
@@ -38,6 +39,7 @@ export const FollowUpView: React.FC<FollowUpViewProps> = ({
   initialGoal,
   onSaveDraft,
   onUpdateFollowUpPlan,
+  onRecordRecoveryOutcome,
   onAddLead,
 }) => {
   const [selectedLeadId, setSelectedLeadId] = useState<string>(
@@ -239,6 +241,28 @@ export const FollowUpView: React.FC<FollowUpViewProps> = ({
     window.open(whatsappUrl, '_blank', 'noopener,noreferrer');
   };
 
+  const handleRecordActualRevenue = () => {
+    if (!selectedLead) return;
+    const rawAmount = window.prompt(
+      'Enter the actual revenue recovered (not the estimated pipeline value):',
+      String(selectedLead.estimatedValue)
+    );
+    if (rawAmount === null) return;
+    const amount = Number(rawAmount.trim());
+    if (!Number.isFinite(amount) || amount < 0) {
+      window.alert('Please enter a valid amount greater than or equal to zero.');
+      return;
+    }
+    onRecordRecoveryOutcome(selectedLead.id, 'recovered', amount);
+  };
+
+  const handleMarkBookingNotRecovered = () => {
+    if (!selectedLead) return;
+    if (window.confirm('Mark this booking as not recovered?')) {
+      onRecordRecoveryOutcome(selectedLead.id, 'not_recovered', 0);
+    }
+  };
+
   const handleSaveDraft = () => {
     if (!selectedLead || !messageBody.trim()) return;
     onSaveDraft(selectedLead.id, {
@@ -309,6 +333,27 @@ export const FollowUpView: React.FC<FollowUpViewProps> = ({
               <span className="rounded-full bg-amber-50 px-3 py-1 text-amber-700">{dueLeads.filter((lead) => lead.nextFollowUpAt?.slice(0, 10) === todayDate).length} due today</span>
             </div>
           </div>
+          {selectedLead?.stage === LeadStage.Won && !selectedLead.recoveryOutcome && (
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-semibold text-emerald-900">Booking marked as won</p>
+                <p className="mt-1 text-xs text-emerald-800">Record the actual amount recovered so RevenuePilot can measure real results.</p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={handleRecordActualRevenue} className="min-h-9 rounded-lg bg-emerald-800 px-3 py-2 text-xs font-semibold text-white">
+                  Record actual revenue
+                </button>
+                <button type="button" onClick={handleMarkBookingNotRecovered} className="min-h-9 rounded-lg border border-emerald-300 bg-white px-3 py-2 text-xs font-semibold text-emerald-900">
+                  Not recovered
+                </button>
+              </div>
+            </div>
+          )}
+          {selectedLead?.recoveryOutcome === 'recovered' && (
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-900">
+              Actual recovered revenue recorded: <strong>{formatCurrency(selectedLead.recoveredRevenue || 0, settings.currency)}</strong>
+            </div>
+          )}
           {dueLeads.length > 0 && (
             <div className="space-y-2">
               <p className="text-xs font-semibold text-slate-600">Due follow-up queue</p>

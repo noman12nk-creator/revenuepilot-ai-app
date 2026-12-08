@@ -285,14 +285,13 @@ service cloud.firestore {
             ]) ||
             // Action 2: Save AI Follow-Up Draft & Mark Contacted
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'stage',
-              'lastContactedDate',
               'hasDraft',
               'draftSubject',
               'draftMessage',
               'draftLanguage',
               'draftChannel',
               'draftSavedDate',
+              'followUpStatus',
               'updatedAt'
             ]) ||
             // Action 3: Record an actual revenue recovery outcome

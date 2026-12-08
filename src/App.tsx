@@ -791,8 +791,6 @@ export default function App() {
           setVerificationTick((prev) => prev + 1);
         }}
         onEnterDemoMode={() => handleEnterDemoMode(DEFAULT_PRESET)}
-        onOpenPricing={() => navigateTo('/pricing')}
-        onNavigatePublic={navigateTo}
       />
     );
   }

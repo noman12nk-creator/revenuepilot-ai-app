@@ -37,8 +37,8 @@ export function isAutomationEligible(candidate: AutomationCandidate, now = new D
   if (!Number.isFinite(dueAt) || dueAt > now.getTime()) return false;
   if (candidate.lastSentAt && Date.parse(candidate.lastSentAt) >= dueAt) return false;
   if (candidate.channel === "whatsapp") {
-    const normalizedPhone = candidate.phone.replace(/[^\\d+]/g, "");
-    return candidate.whatsappOptIn && /^\\+[1-9]\\d{7,14}$/.test(normalizedPhone);
+    const normalizedPhone = candidate.phone.replace(/[^\d+]/g, "");
+    return candidate.whatsappOptIn && /^\+[1-9]\d{7,14}$/.test(normalizedPhone);
   }
   return candidate.emailOptIn && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(candidate.email.trim());
 }

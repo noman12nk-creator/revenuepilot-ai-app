@@ -754,8 +754,8 @@ async function startServer() {
           let idempotencyKey: string | undefined;
           if (candidate.channel === "email") {
             const unsubscribeSecret = process.env.AUTOMATION_UNSUBSCRIBE_SECRET?.trim() || "";
-            const appUrl = process.env.APP_URL?.trim().replace(/\\/$/, "") || "";
-            if (!unsubscribeSecret || !/^https:\\/\\//i.test(appUrl)) {
+            const appUrl = process.env.APP_URL?.trim().replace(/\/$/, "") || "";
+            if (!unsubscribeSecret || !/^https:\/\//i.test(appUrl)) {
               throw new Error("Email automation requires APP_URL and AUTOMATION_UNSUBSCRIBE_SECRET so every message includes a working unsubscribe link.");
             }
             const token = createAutomationUnsubscribeToken(

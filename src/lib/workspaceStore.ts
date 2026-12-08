@@ -452,6 +452,9 @@ export async function updateLeadFollowUpPlanInCloud(
     await updateDoc(doc(db, 'workspaces', uid, 'leads', safeId), {
       followUpStatus: status,
       nextFollowUpAt: clampString(nextFollowUpAt, 40, ''),
+      ...(['contacted', 'replied', 'booked'].includes(status)
+        ? { lastContactedDate: new Date().toISOString() }
+        : {}),
       updatedAt: serverTimestamp(),
     });
   } catch (error) {

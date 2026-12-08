@@ -594,7 +594,9 @@ export default function App() {
     const contactedAt = ['contacted', 'replied', 'booked'].includes(status)
       ? new Date().toISOString()
       : undefined;
+    const nextStage = status === 'booked' ? LeadStage.Won : target.stage;
     const update = {
+      stage: nextStage,
       followUpStatus: status,
       nextFollowUpAt: nextFollowUpAt || undefined,
       ...(contactedAt ? { lastContactedAt: contactedAt } : {}),
@@ -606,11 +608,12 @@ export default function App() {
     }
     if (!activeUid) return;
     setCloudLeads((prev) => prev.map((lead) => lead.id === leadId ? { ...lead, ...update } : lead));
-    void updateLeadFollowUpPlanInCloud(activeUid, leadId, status, nextFollowUpAt)
+    void updateLeadFollowUpPlanInCloud(activeUid, leadId, status, nextStage, nextFollowUpAt)
       .then(() => showToast('Follow-up plan saved'))
       .catch((err) => {
         setCloudLeads((prev) => prev.map((lead) => lead.id === leadId ? {
           ...lead,
+          stage: target.stage,
           followUpStatus: target.followUpStatus,
           nextFollowUpAt: target.nextFollowUpAt,
           lastContactedAt: target.lastContactedAt,

@@ -24,8 +24,20 @@ export default defineConfig({
               test: /node_modules\/(?:react|react-dom|scheduler)\//,
             },
             {
-              name: 'firebase-vendor',
-              test: /node_modules\/(?:firebase|@firebase)\//,
+              name: 'firebase-auth-vendor',
+              test: /node_modules\/(?:firebase\/auth|@firebase\/auth)\//,
+            },
+            {
+              name: 'firebase-firestore-vendor',
+              test: /node_modules\/(?:firebase\/firestore|@firebase\/firestore)\//,
+            },
+            {
+              name: 'firebase-app-vendor',
+              test: /node_modules\/(?:firebase\/app|@firebase\/app)\//,
+            },
+            {
+              name: 'firebase-shared-vendor',
+              test: /node_modules\/@firebase\/(?:util|component|logger|installations|heartbeat|app-check-interop-types|auth-interop-types|webchannel-wrapper|proto3-json-serializer)\//,
             },
             {
               name: 'motion-vendor',

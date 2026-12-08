@@ -8,7 +8,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { SUPPORTED_LANGUAGES } from '../data/samplePresets';
-import { generateFollowUpMessage } from '../services/aiService';
+import { analyzeCustomerReply, CustomerReplyAnalysis, generateFollowUpMessage } from '../services/aiService';
 import { AutomationChannel, BusinessSettings, FollowUpStatus, Lead, LeadStage, SavedDraft } from '../types';
 import { formatCurrency, formatRelativeDays, toLocalDateKey } from '../utils/analytics';
 
@@ -63,6 +63,10 @@ export const FollowUpView: React.FC<FollowUpViewProps> = ({
   const [savedNotice, setSavedNotice] = useState<boolean>(false);
   const [followUpStatus, setFollowUpStatus] = useState<FollowUpStatus>(leads[0]?.followUpStatus || 'pending');
   const [nextFollowUpAt, setNextFollowUpAt] = useState<string>(leads[0]?.nextFollowUpAt?.slice(0, 10) || '');
+  const [customerReply, setCustomerReply] = useState<string>('');
+  const [replyAnalysis, setReplyAnalysis] = useState<CustomerReplyAnalysis | null>(null);
+  const [analyzingReply, setAnalyzingReply] = useState<boolean>(false);
+  const [replyError, setReplyError] = useState<string | null>(null);
 
   // Quick recipient fields when workspace has 0 saved leads
   const [quickName, setQuickName] = useState<string>('');
@@ -128,6 +132,9 @@ export const FollowUpView: React.FC<FollowUpViewProps> = ({
     setFollowUpStatus(selectedLead.followUpStatus || 'pending');
     setNextFollowUpAt(selectedLead.nextFollowUpAt?.slice(0, 10) || '');
     setError(null);
+    setCustomerReply('');
+    setReplyAnalysis(null);
+    setReplyError(null);
     setCopied(false);
     setSavedNotice(false);
 
@@ -381,6 +388,37 @@ export const FollowUpView: React.FC<FollowUpViewProps> = ({
               </div>
             </div>
           )}
+          <div className="rounded-xl border border-indigo-100 bg-indigo-50/50 p-4 space-y-3">
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900">AI customer reply intelligence</h3>
+              <p className="mt-1 text-xs text-slate-600">Paste a customer's response. AI identifies buying intent and suggests the safest next step. It will not mark a booking as confirmed automatically.</p>
+            </div>
+            <textarea value={customerReply} onChange={(e) => { setCustomerReply(e.target.value); setReplyAnalysis(null); setReplyError(null); }} rows={3} maxLength={4000} placeholder="Paste the customer's email or message here..." className="w-full rounded-lg border border-slate-200 bg-white p-3 text-sm outline-none focus:border-indigo-400" />
+            <button type="button" disabled={analyzingReply || customerReply.trim().length < 3} onClick={async () => {
+              setAnalyzingReply(true); setReplyError(null); setReplyAnalysis(null);
+              try {
+                const result = await analyzeCustomerReply({ customerName: selectedLead.name, service: selectedLead.service, businessName: settings.businessName, reply: customerReply.trim() });
+                setReplyAnalysis(result);
+              } catch (err) {
+                setReplyError(err instanceof Error ? err.message : 'Could not analyze this reply.');
+              } finally { setAnalyzingReply(false); }
+            }} className="min-h-9 rounded-lg bg-indigo-700 px-4 py-2 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">
+              {analyzingReply ? 'Analyzing reply...' : 'Analyze customer reply'}
+            </button>
+            {replyError && <p role="alert" className="text-xs text-rose-700">{replyError}</p>}
+            {replyAnalysis && (
+              <div className="rounded-lg border border-indigo-100 bg-white p-3 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold capitalize text-indigo-800">{replyAnalysis.intent.replace(/_/g, ' ')}</span>
+                  <span className="text-[11px] text-slate-500">{Math.round(replyAnalysis.confidence * 100)}% confidence</span>
+                </div>
+                <p className="text-sm text-slate-800">{replyAnalysis.summary}</p>
+                <div><p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Recommended next step</p><p className="mt-1 text-sm text-slate-700">{replyAnalysis.recommendedAction}</p></div>
+                <div><p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Suggested reply</p><p className="mt-1 whitespace-pre-wrap text-sm text-slate-700">{replyAnalysis.suggestedReply}</p></div>
+                <button type="button" onClick={() => { setMessageBody(replyAnalysis.suggestedReply); setSubject(''); setChannel('WhatsApp / SMS'); setWhyThisWorks('Suggested by AI after analyzing the customer reply. Review before sending.'); }} className="min-h-9 rounded-lg border border-indigo-200 px-3 py-2 text-xs font-semibold text-indigo-800 hover:bg-indigo-50">Use suggested reply in Follow-Up Studio</button>
+              </div>
+            )}
+          </div>
           <div className="rounded-xl border border-slate-200 p-4 space-y-3">
             <div>
               <h3 className="text-sm font-semibold text-slate-900">Scheduled automation</h3>

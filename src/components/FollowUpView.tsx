@@ -351,7 +351,10 @@ export const FollowUpView: React.FC<FollowUpViewProps> = ({
           )}
           {selectedLead?.recoveryOutcome === 'recovered' && (
             <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-900">
-              Actual recovered revenue recorded: <strong>{formatCurrency(selectedLead.recoveredRevenue || 0, settings.currency)}</strong>
+              Actual recovered revenue recorded: <strong>{formatCurrency(selectedLead.recoveredRevenue || 0, {
+                currencyCode: settings.currencyCode,
+                currencySymbol: settings.currencySymbol,
+              })}</strong>
             </div>
           )}
           {dueLeads.length > 0 && (

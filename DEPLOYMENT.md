@@ -56,7 +56,15 @@ gcloud run services update revenuepilot-ai \
   --update-env-vars APP_URL=https://YOUR_CLOUD_RUN_SERVICE_URL
 ```
 
-Then register the Polar webhook endpoint using that same service URL. Existing purchases made through the old static checkout links do not contain a Firebase UID and will not be auto-linked; migrate any existing paying customers before enabling enforcement. Test checkout and webhook delivery in Polar sandbox first. After the active test subscription is correctly written to Firestore, enable paid-AI enforcement:
+Then set the verified Resend sender address and register the Polar webhook endpoint using that same service URL:
+
+```bash
+gcloud run services update revenuepilot-ai \\
+  --region REGION \\
+  --update-env-vars 'AUTOMATION_EMAIL_FROM=RevenuePilot <followups@YOUR_VERIFIED_DOMAIN>'
+```
+
+Deploy Firestore indexes together with rules using the `firebase.json` configuration above. Do not enable the scheduler until the index reaches `READY` in Firestore. Existing purchases made through the old static checkout links do not contain a Firebase UID and will not be auto-linked; migrate any existing paying customers before enabling enforcement. Test checkout and webhook delivery in Polar sandbox first. After the active test subscription is correctly written to Firestore, enable paid-AI enforcement:
 
 ```bash
 gcloud run services update revenuepilot-ai \
@@ -66,7 +74,7 @@ gcloud run services update revenuepilot-ai \
 
 ## Launch limitations to resolve before charging customers
 
-- Scheduled WhatsApp/email delivery is implemented behind per-lead automation enablement, pause controls, explicit channel opt-in, and a protected scheduler endpoint. It remains disabled until Cloud Scheduler and the provider credentials/templates are configured and tested.
+- Scheduled email delivery is implemented behind per-lead enablement, pause controls, explicit email opt-in, signed unsubscribe links, and a protected scheduler endpoint. It remains disabled until Cloud Scheduler and Resend are configured and tested. WhatsApp is deferred.
 - Polar checkout, signed subscription webhooks, workspace entitlements, paid-AI enforcement, and the customer portal are implemented. They remain inactive until the Polar token, product IDs, webhook secret, Cloud Run service identity, and webhook endpoint are configured and tested.
 - A live deployment and end-to-end production test still require access to the Google Cloud project, Secret Manager, and Firebase console.
 
@@ -86,7 +94,7 @@ Required Cloud Run secrets/environment:
 - `AUTOMATION_ENABLED=true` (feature kill switch; keep false during setup)
 - For email: `RESEND_API_KEY` and `AUTOMATION_EMAIL_FROM`; verify the sender domain in Resend. Each lead must have explicit email opt-in recorded. Do not enable messaging for imported contacts without permission.
 
-Each lead must have automation enabled, not paused, a due follow-up date, a valid phone/email, and explicit opt-in for the selected channel. Never enable messaging for imported contacts without recorded permission. The runner writes delivery IDs and attempt/error metadata to the lead. Review delivery failures and provider logs regularly.
+Each lead must have automation enabled, not paused, a due follow-up date, a valid email address, and explicit email opt-in. Never enable messaging for imported contacts without recorded permission. The runner writes delivery IDs and attempt/error metadata to the lead. Review delivery failures and provider logs regularly.
 
 Example Scheduler creation (replace values; keep the secret out of source control):
 ```bash

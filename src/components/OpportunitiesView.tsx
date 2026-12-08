@@ -299,6 +299,7 @@ export const OpportunitiesView: React.FC<OpportunitiesViewProps> = ({
                     <button type="button" onClick={() => {
                       const raw = window.prompt('Enter the actual revenue recovered:', String(item.lead.estimatedValue));
                       if (raw === null) return;
+                      if (!raw.trim()) { window.alert('Enter the actual recovered amount.'); return; }
                       const amount = Number(raw);
                       if (!Number.isFinite(amount) || amount < 0) { window.alert('Enter a valid amount of 0 or more.'); return; }
                       onRecordRecoveryOutcome(item.lead.id, 'recovered', amount);

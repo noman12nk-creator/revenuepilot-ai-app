@@ -294,16 +294,16 @@ const PricingView: React.FC<PricingViewProps> = ({
 
       {billingStatus?.customerId && (
         <section className="max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-5">
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className={`rounded-xl border p-4 flex flex-wrap items-center justify-between gap-3 ${billingStatus.entitled ? "border-emerald-200 bg-emerald-50" : "border-amber-200 bg-amber-50"}`}>
             <div>
-              <p className="text-sm font-semibold text-emerald-900">{billingStatus.entitled ? "Subscription active" : `Subscription status: ${billingStatus.status}`}</p>
-              <p className="mt-1 text-xs text-emerald-800">
+              <p className={`text-sm font-semibold ${billingStatus.entitled ? "text-emerald-900" : "text-amber-900"}`}>{billingStatus.entitled ? "Subscription active" : `Subscription status: ${billingStatus.status}`}</p>
+              <p className={`mt-1 text-xs ${billingStatus.entitled ? "text-emerald-800" : "text-amber-800"}`}>
                 {billingStatus.plan === 'annual' ? 'Annual plan' : billingStatus.plan === 'monthly' ? 'Monthly plan' : 'RevenuePilot plan'}
                 {billingStatus.currentPeriodEnd ? ` · Current period ends ${new Date(billingStatus.currentPeriodEnd).toLocaleDateString()}` : ''}
                 {billingStatus.cancelAtPeriodEnd ? ' · Scheduled to cancel at period end' : ''}
               </p>
             </div>
-            <button type="button" onClick={handleManageBilling} disabled={portalLoading} className="min-h-10 rounded-lg bg-emerald-800 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">
+            <button type="button" onClick={handleManageBilling} disabled={portalLoading} className={`min-h-10 rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-60 ${billingStatus.entitled ? "bg-emerald-800" : "bg-amber-700"}`}>
               {portalLoading ? 'Opening...' : 'Manage billing'}
             </button>
           </div>

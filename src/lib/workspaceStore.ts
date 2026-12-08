@@ -127,6 +127,8 @@ function buildLeadCreatePayload(uid: string, leadId: string, lead: Lead) {
     recoveryOutcome: lead.recoveryOutcome ?? '',
     recoveredRevenue: clampNumber(lead.recoveredRevenue ?? 0, 0, 100000000, 0),
     recoveryRecordedAt: lead.recoveryRecordedAt ?? '',
+    followUpStatus: lead.followUpStatus ?? 'pending',
+    nextFollowUpAt: lead.nextFollowUpAt ?? '',
     hasDraft,
     draftSubject: hasDraft
       ? clampString(lead.lastDraft?.subject, 300, '')
@@ -204,6 +206,8 @@ function mapDocToLead(docId: string, data: DocumentData): Lead {
     recoveryOutcome: data.recoveryOutcome === 'recovered' || data.recoveryOutcome === 'not_recovered' ? data.recoveryOutcome : undefined,
     recoveredRevenue: clampNumber(data.recoveredRevenue ?? 0, 0, 100000000, 0),
     recoveryRecordedAt: clampString(data.recoveryRecordedAt, 40, '') || undefined,
+    followUpStatus: ['pending', 'draft_ready', 'contacted', 'replied', 'booked', 'closed'].includes(String(data.followUpStatus)) ? data.followUpStatus : 'pending',
+    nextFollowUpAt: clampString(data.nextFollowUpAt, 40, '') || undefined,
     lastDraft,
   };
 }
@@ -436,6 +440,26 @@ export async function saveLeadDraftInCloud(
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, leadPath);
+  }
+}
+
+export async function updateLeadFollowUpPlanInCloud(
+  uid: string,
+  leadId: string,
+  status: 'pending' | 'draft_ready' | 'contacted' | 'replied' | 'booked' | 'closed',
+  nextFollowUpAt: string
+): Promise<void> {
+  const safeId = sanitizeFirestoreId(leadId);
+  const leadPath = `workspaces/${uid}/leads/${safeId}`;
+  try {
+    await updateDoc(doc(db, 'workspaces', uid, 'leads', safeId), {
+      followUpStatus: status,
+      nextFollowUpAt: clampString(nextFollowUpAt, 40, ''),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, leadPath);
+    throw error;
   }
 }
 

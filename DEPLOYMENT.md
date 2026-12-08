@@ -44,7 +44,7 @@ gcloud run deploy revenuepilot-ai \
   --set-secrets GEMINI_API_KEY=GEMINI_API_KEY:latest
 ```
 
-After Cloud Run returns the service URL, set `APP_URL` to that URL in the Cloud Run service configuration. Add the deployed hostname to Firebase Authentication's authorized domains.
+After Cloud Run returns the service URL, add the deployed hostname to Firebase Authentication's authorized domains.
 
 ## Launch limitations to resolve before charging customers
 

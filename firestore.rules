@@ -328,10 +328,9 @@ service cloud.firestore {
               'recoveryOutcome',
               'recoveredRevenue',
               'recoveryRecordedAt',
-              'updatedAt'
-              'recoveryRecordedAt',
               'followUpStatus',
               'nextFollowUpAt',
+              'updatedAt'
             ])
           ) &&
           isParentWorkspaceOwner(workspaceId);

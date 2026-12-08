@@ -699,6 +699,13 @@ async function startServer() {
         };
         if (!isAutomationEligible(candidate)) { skipped++; continue; }
         try {
+          // Outbound messaging is a paid capability: verify the workspace entitlement
+          // server-side on every dispatch cycle rather than trusting browser state.
+          const billing = await getFirestoreDocument(`workspaces/${uid}/billing/current`, accessToken);
+          if (billing?.fields?.entitled?.booleanValue !== true) {
+            skipped++;
+            continue;
+          }
           const workspace = await getFirestoreDocument(`workspaces/${uid}`, accessToken);
           config.businessName = readStringField(workspace?.fields || {}, "businessName") || "our team";
           const delivery = await deliverAutomatedFollowUp(candidate, config);

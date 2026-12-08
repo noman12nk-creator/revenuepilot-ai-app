@@ -44,8 +44,8 @@ gcloud run deploy revenuepilot-ai \
   --region REGION \
   --allow-unauthenticated \
   --port 8080 \
-  --set-env-vars NODE_ENV=production,POLAR_ENVIRONMENT=production,POLAR_MONTHLY_PRODUCT_ID=YOUR_MONTHLY_PRODUCT_ID,POLAR_ANNUAL_PRODUCT_ID=YOUR_ANNUAL_PRODUCT_ID,ENFORCE_PAID_AI=true \
-  --set-secrets GEMINI_API_KEY=GEMINI_API_KEY:latest,POLAR_ACCESS_TOKEN=POLAR_ACCESS_TOKEN:latest,POLAR_WEBHOOK_SECRET=POLAR_WEBHOOK_SECRET:latest
+  --set-env-vars NODE_ENV=production,POLAR_ENVIRONMENT=production,POLAR_MONTHLY_PRODUCT_ID=YOUR_MONTHLY_PRODUCT_ID,POLAR_ANNUAL_PRODUCT_ID=YOUR_ANNUAL_PRODUCT_ID,ENFORCE_PAID_AI=false,AUTOMATION_ENABLED=false \
+  --set-secrets GEMINI_API_KEY=GEMINI_API_KEY:latest,POLAR_ACCESS_TOKEN=POLAR_ACCESS_TOKEN:latest,POLAR_WEBHOOK_SECRET=POLAR_WEBHOOK_SECRET:latest,AUTOMATION_CRON_SECRET=AUTOMATION_CRON_SECRET:latest,WHATSAPP_ACCESS_TOKEN=WHATSAPP_ACCESS_TOKEN:latest,RESEND_API_KEY=RESEND_API_KEY:latest
 ```
 
 After Cloud Run returns the service URL, set `APP_URL` to that exact HTTPS origin and add the deployed hostname to Firebase Authentication's authorized domains:
@@ -59,8 +59,8 @@ gcloud run services update revenuepilot-ai \
 Then register the Polar webhook endpoint using that same service URL. Existing purchases made through the old static checkout links do not contain a Firebase UID and will not be auto-linked; migrate any existing paying customers before enabling enforcement. Test checkout and webhook delivery in Polar sandbox first. After the active test subscription is correctly written to Firestore, enable paid-AI enforcement:
 
 ```bash
-gcloud run services update revenuepilot-ai \\
-  --region REGION \\
+gcloud run services update revenuepilot-ai \
+  --region REGION \
   --update-env-vars ENFORCE_PAID_AI=true
 ```
 
@@ -85,13 +85,13 @@ Each lead must have automation enabled, not paused, a due follow-up date, a vali
 
 Example Scheduler creation (replace values; keep the secret out of source control):
 ```bash
-gcloud scheduler jobs create http revenuepilot-followups \\
-  --location=REGION \\
-  --schedule="*/5 * * * *" \\
-  --time-zone="Etc/UTC" \\
-  --uri="https://YOUR_CLOUD_RUN_SERVICE_URL/api/internal/automation/run" \\
-  --http-method=POST \\
-  --update-headers="x-automation-secret=YOUR_LONG_RANDOM_SECRET" \\
+gcloud scheduler jobs create http revenuepilot-followups \
+  --location=REGION \
+  --schedule="*/5 * * * *" \
+  --time-zone="Etc/UTC" \
+  --uri="https://YOUR_CLOUD_RUN_SERVICE_URL/api/internal/automation/run" \
+  --http-method=POST \
+  --update-headers="x-automation-secret=YOUR_LONG_RANDOM_SECRET" \
   --attempt-deadline=60s
 ```
 

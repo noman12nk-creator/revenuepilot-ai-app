@@ -248,6 +248,10 @@ export const FollowUpView: React.FC<FollowUpViewProps> = ({
       String(selectedLead.estimatedValue)
     );
     if (rawAmount === null) return;
+    if (!rawAmount.trim()) {
+      window.alert('Please enter the actual recovered amount.');
+      return;
+    }
     const amount = Number(rawAmount.trim());
     if (!Number.isFinite(amount) || amount < 0) {
       window.alert('Please enter a valid amount greater than or equal to zero.');

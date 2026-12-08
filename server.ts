@@ -577,9 +577,17 @@ async function startServer() {
           return;
         }
 
-        const isEntitled = status === "active" || status === "trialing";
         const currentPeriodEnd =
           typeof data.current_period_end === "string" ? data.current_period_end : null;
+        const cancelAtPeriodEnd = data.cancel_at_period_end === true;
+        const periodEndMs = currentPeriodEnd ? Date.parse(currentPeriodEnd) : Number.NaN;
+        const isEntitled =
+          status === "active" ||
+          status === "trialing" ||
+          (status === "canceled" &&
+            cancelAtPeriodEnd &&
+            Number.isFinite(periodEndMs) &&
+            periodEndMs > Date.now());
         const customerId =
           typeof data.customer_id === "string"
             ? data.customer_id
@@ -605,7 +613,7 @@ async function startServer() {
               ? { timestampValue: currentPeriodEnd }
               : { nullValue: null },
             cancelAtPeriodEnd: {
-              booleanValue: data.cancel_at_period_end === true,
+              booleanValue: cancelAtPeriodEnd,
             },
             subscriptionModifiedAt: { timestampValue: modifiedAt },
             lastWebhookEventId: { stringValue: verification.eventId },

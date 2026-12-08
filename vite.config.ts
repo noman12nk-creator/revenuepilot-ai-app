@@ -14,4 +14,30 @@ export default defineConfig({
     hmr: process.env.DISABLE_HMR !== 'true',
     watch: process.env.DISABLE_HMR === 'true' ? null : {},
   },
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: 'react-vendor',
+              test: /node_modules\\/(?:react|react-dom|scheduler)\\//,
+            },
+            {
+              name: 'firebase-vendor',
+              test: /node_modules\\/(?:firebase|@firebase)\\//,
+            },
+            {
+              name: 'motion-vendor',
+              test: /node_modules\\/(?:motion|framer-motion)\\//,
+            },
+            {
+              name: 'icons-vendor',
+              test: /node_modules\\/lucide-react\\//,
+            },
+          ],
+        },
+      },
+    },
+  },
 });

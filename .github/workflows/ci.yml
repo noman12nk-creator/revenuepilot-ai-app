@@ -36,6 +36,9 @@ jobs:
       - name: Validate Firestore security rules
         run: npx --yes firebase-tools@latest emulators:exec --only firestore --project demo-revenuepilot "echo Firestore rules compiled successfully"
 
+      - name: Unit tests
+        run: bun run test
+
       - name: Type-check
         run: bun run lint
 

@@ -124,6 +124,9 @@ function buildLeadCreatePayload(uid: string, leadId: string, lead: Lead) {
     notes: clampString(lead.notes, 2000, ''),
     lostReason: clampString(lead.lostReason, 300, ''),
     isSample: Boolean(lead.isSample),
+    recoveryOutcome: lead.recoveryOutcome ?? '',
+    recoveredRevenue: clampNumber(lead.recoveredRevenue ?? 0, 0, 100000000, 0),
+    recoveryRecordedAt: lead.recoveryRecordedAt ?? '',
     hasDraft,
     draftSubject: hasDraft
       ? clampString(lead.lastDraft?.subject, 300, '')
@@ -198,6 +201,9 @@ function mapDocToLead(docId: string, data: DocumentData): Lead {
     notes: clampString(data.notes, 2000, ''),
     lostReason: lostReason || undefined,
     isSample: Boolean(data.isSample),
+    recoveryOutcome: data.recoveryOutcome === 'recovered' || data.recoveryOutcome === 'not_recovered' ? data.recoveryOutcome : undefined,
+    recoveredRevenue: clampNumber(data.recoveredRevenue ?? 0, 0, 100000000, 0),
+    recoveryRecordedAt: clampString(data.recoveryRecordedAt, 40, '') || undefined,
     lastDraft,
   };
 }
@@ -430,6 +436,28 @@ export async function saveLeadDraftInCloud(
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, leadPath);
+  }
+}
+
+export async function recordLeadRecoveryOutcomeInCloud(
+  uid: string,
+  leadId: string,
+  outcome: 'recovered' | 'not_recovered',
+  recoveredRevenue: number
+): Promise<void> {
+  const safeId = sanitizeFirestoreId(leadId);
+  const leadPath = `workspaces/${uid}/leads/${safeId}`;
+  try {
+    await updateDoc(doc(db, 'workspaces', uid, 'leads', safeId), {
+      recoveryOutcome: outcome,
+      recoveredRevenue: clampNumber(recoveredRevenue, 0, 100000000, 0),
+      recoveryRecordedAt: new Date().toISOString(),
+      stage: outcome === 'recovered' ? LeadStage.Won : LeadStage.Lost,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, leadPath);
+    throw error;
   }
 }
 

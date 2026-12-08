@@ -1,5 +1,6 @@
 {
   "firestore": {
+    "database": "ai-studio-revenuepilotai-3941209c-0b2c-4236-87e7-26bc46752135",
     "rules": "firestore.rules"
   },
   "emulators": {

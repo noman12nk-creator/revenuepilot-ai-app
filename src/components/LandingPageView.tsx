@@ -125,7 +125,7 @@ const VERIFIED_PLAN_FEATURES = [
   'Private Cloud Firestore workspace isolated to your verified account',
   'Lead & quote pipeline tracking (New, Contacted, Quoted, Won, Lost) with CSV export',
   'Rule-based detection for new inquiries, 48-hour stalled quotes, and overdue repeat visits',
-  '10-language AI follow-up drafts plus optional scheduled email follow-ups with explicit customer opt-in and unsubscribe controls',
+  '10-language AI follow-up drafts, AI customer-reply analysis, and optional scheduled emails with explicit opt-in and unsubscribe controls',
   'Per-lead automation controls, due-date scheduling, pause settings, and delivery history',
   'On-demand AI Daily Briefings, Opportunity Recovery Hooks, and AI Business Advisor Q&A',
   'Multi-currency support (USD plus 10 international currencies) across desktop and mobile web',
@@ -205,9 +205,10 @@ const WORKSPACE_MODULES: Array<{
       'Three message formats: WhatsApp / SMS, Email (with subject line), and Phone Call Script.',
       'Includes a separate English verification translation whenever drafting in a non-English language.',
       'Editable message composer with word count, Copy Message button, and Save Draft & Log Contact.',
+      'AI analyzes pasted customer replies for buying intent, price objections, timing concerns, and confirmed bookings, then suggests a safe next action and response.',
     ],
     workflowNote:
-      'AI drafts remain under your review. Separately, scheduled email follow-ups can send automatically only for leads you enable with explicit customer email opt-in; every automated email includes an unsubscribe link.',
+      'AI drafts and reply analysis remain under your review; booking status is changed only when you approve it. Scheduled emails use customer-specific AI copy and send only for leads you enable with explicit email opt-in; every automated email includes an unsubscribe link.',
   },
   {
     key: 'advisor',
@@ -291,7 +292,7 @@ const FAQ_ENTRIES = [
   {
     question: 'What does RevenuePilot AI do?',
     answer:
-      'RevenuePilot AI is a web-based workspace that helps small businesses organize customer leads, identify inquiries or quotes that may need attention, prepare personalized follow-up messages across 10 languages, and review on-demand AI briefings and operational recommendations.',
+      'RevenuePilot AI is a web-based workspace that helps small businesses organize customer leads, identify inquiries or quotes that may need attention, prepare personalized follow-up messages across 10 languages, analyze customer replies for buying intent and objections, and review on-demand AI briefings and operational recommendations.',
   },
   {
     question: 'Who is it designed for?',
@@ -301,7 +302,7 @@ const FAQ_ENTRIES = [
   {
     question: 'How does the AI assistance work?',
     answer:
-      'When a signed-in user with a verified account clicks to generate a follow-up draft, daily briefing, opportunity hook, or advisor response, our server sends the workspace profile and selected lead context over HTTPS to the Google Gemini API and returns structured suggestions. API keys remain strictly on the server. AI-generated drafts are reviewed by you; separately, scheduled email follow-ups are sent only for leads you enable with explicit customer email opt-in and each message includes an unsubscribe link.',
+      'When a signed-in user with a verified account clicks to generate a follow-up draft, daily briefing, opportunity hook, or advisor response, our server sends the workspace profile and selected lead context over HTTPS to the Google Gemini API and returns structured suggestions. API keys remain strictly on the server. AI-generated drafts and reply analysis are reviewed by you; booking status changes require owner approval. Separately, scheduled email follow-ups use customer-specific AI copy and are sent only for leads you enable with explicit customer email opt-in, with an unsubscribe link in every message.',
   },
   {
     question: 'What happens after signup?',

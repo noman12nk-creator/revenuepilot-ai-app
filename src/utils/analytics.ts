@@ -178,9 +178,10 @@ export function computeDashboardMetrics(
 
   const openPipelineLeads = leads.filter(
     (l) =>
-      l.stage === LeadStage.New ||
-      l.stage === LeadStage.Contacted ||
-      l.stage === LeadStage.Quoted
+      (l.stage === LeadStage.New ||
+        l.stage === LeadStage.Contacted ||
+        l.stage === LeadStage.Quoted) &&
+      !['booked', 'closed'].includes(l.followUpStatus || 'pending')
   );
   const openPipelineValue = openPipelineLeads.reduce(
     (sum, l) => sum + l.estimatedValue,

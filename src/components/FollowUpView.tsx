@@ -306,7 +306,7 @@ export const FollowUpView: React.FC<FollowUpViewProps> = ({
             </div>
             <div className="flex flex-wrap gap-2 text-xs">
               <span className="rounded-full bg-rose-50 px-3 py-1 text-rose-700">{leads.filter((l) => l.nextFollowUpAt && l.nextFollowUpAt.slice(0, 10) < todayDate && !['booked', 'closed'].includes(l.followUpStatus || 'pending')).length} overdue</span>
-              <span className="rounded-full bg-amber-50 px-3 py-1 text-amber-700">{leads.filter((l) => l.nextFollowUpAt?.slice(0, 10) === new Date().toISOString().slice(0, 10) && !['booked', 'closed'].includes(l.followUpStatus || 'pending')).length} due today</span>
+              <span className="rounded-full bg-amber-50 px-3 py-1 text-amber-700">{dueLeads.filter((lead) => lead.nextFollowUpAt?.slice(0, 10) === todayDate).length} due today</span>
             </div>
           </div>
           {dueLeads.length > 0 && (

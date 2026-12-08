@@ -1,5 +1,7 @@
 # RevenuePilot AI deployment
 
+See [LAUNCH_RUNBOOK.md](./LAUNCH_RUNBOOK.md) for the release scope, customer-facing launch gates, and the distinction between CI readiness and a verified production deployment.
+
 ## Current runtime
 
 The production container serves the Vite-built app and the Express API on port 8080. The browser uses Firebase Authentication and the named Cloud Firestore database configured in `firebase-applet-config.json`.

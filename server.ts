@@ -136,6 +136,7 @@ type FirestoreRestValue = {
   booleanValue?: boolean;
   timestampValue?: string;
   nullValue?: null;
+  integerValue?: string;
 };
 type FirestoreRestDocument = { fields?: Record<string, FirestoreRestValue> };
 
@@ -225,6 +226,11 @@ function readStringField(fields: Record<string, FirestoreRestValue>, key: string
 
 function readBooleanField(fields: Record<string, FirestoreRestValue>, key: string): boolean {
   return fields[key]?.booleanValue === true;
+}
+
+function readIntegerField(fields: Record<string, FirestoreRestValue>, key: string): number {
+  const value = Number(fields[key]?.integerValue || 0);
+  return Number.isSafeInteger(value) && value >= 0 ? value : 0;
 }
 
 function getPolarApiBase(): string {
@@ -802,6 +808,8 @@ async function startServer() {
           nextFollowUpAt: readStringField(fields, "nextFollowUpAt"),
           stage: readStringField(fields, "stage"),
           lastSentAt: readStringField(fields, "automationLastSentAt"),
+          lastAttemptAt: readStringField(fields, "automationLastAttemptAt"),
+          failureCount: readIntegerField(fields, "automationFailureCount"),
         };
         if (!isAutomationEligible(candidate)) { skipped++; continue; }
         try {
@@ -843,6 +851,7 @@ async function startServer() {
             automationLastSentAt: { stringValue: sentAt },
             automationLastProviderMessageId: { stringValue: delivery.providerMessageId },
             automationLastError: { stringValue: "" },
+            automationFailureCount: { integerValue: "0" },
             nextFollowUpAt: { stringValue: "" },
           }, accessToken);
           sent++;
@@ -852,6 +861,7 @@ async function startServer() {
           await patchFirestoreFields(relativePath, {
             automationLastError: { stringValue: safeMessage },
             automationLastAttemptAt: { stringValue: new Date().toISOString() },
+            automationFailureCount: { integerValue: String((candidate.failureCount || 0) + 1) },
           }, accessToken).catch((writeError) => console.error("[Automation error log failed]:", writeError));
           console.error("[RevenuePilot automated follow-up failed]:", { uid, leadId, error: safeMessage });
         }

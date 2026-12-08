@@ -17,6 +17,8 @@ export interface AutomationCandidate {
   nextFollowUpAt: string;
   stage: string;
   lastSentAt?: string;
+  lastAttemptAt?: string;
+  failureCount?: number;
 }
 
 export interface DeliveryConfig {
@@ -39,6 +41,14 @@ export function isAutomationEligible(candidate: AutomationCandidate, now = new D
   if (!["pending", "draft_ready", "contacted"].includes(candidate.followUpStatus)) return false;
   if (!Number.isFinite(dueAt) || dueAt > now.getTime()) return false;
   if (candidate.lastSentAt && Date.parse(candidate.lastSentAt) >= dueAt) return false;
+  if ((candidate.failureCount || 0) > 0 && candidate.lastAttemptAt) {
+    const attemptedAt = Date.parse(candidate.lastAttemptAt);
+    if (Number.isFinite(attemptedAt)) {
+      const retryDelaysMs = [5 * 60_000, 15 * 60_000, 60 * 60_000, 6 * 60 * 60_000, 24 * 60 * 60_000];
+      const delay = retryDelaysMs[Math.min(Math.max((candidate.failureCount || 1) - 1, 0), retryDelaysMs.length - 1)];
+      if (now.getTime() - attemptedAt < delay) return false;
+    }
+  }
   if (candidate.channel === "whatsapp") {
     const normalizedPhone = candidate.phone.replace(/[^\d+]/g, "");
     return candidate.whatsappOptIn && /^\+[1-9]\d{7,14}$/.test(normalizedPhone);

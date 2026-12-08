@@ -566,6 +566,10 @@ async function startServer() {
         const accessToken = await getGoogleAccessToken();
         const billingPath = `workspaces/${uid}/billing/current`;
         const existing = await getFirestoreDocument(billingPath, accessToken);
+        if (existing?.fields?.lastWebhookEventId?.stringValue === verification.eventId) {
+          res.status(200).json({ received: true, duplicate: true });
+          return;
+        }
         const existingModifiedAt =
           existing?.fields?.subscriptionModifiedAt?.timestampValue || "";
         if (existingModifiedAt && modifiedAt < existingModifiedAt) {

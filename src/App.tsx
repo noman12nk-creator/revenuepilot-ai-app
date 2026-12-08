@@ -1,18 +1,19 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { User, onAuthStateChanged } from 'firebase/auth';
 import { Briefcase } from 'lucide-react';
-import { AdvisorView } from './components/AdvisorView';
-import { AuthView } from './components/AuthView';
-import { DashboardView } from './components/DashboardView';
-import { FollowUpView } from './components/FollowUpView';
-import { LandingPageView } from './components/LandingPageView';
 import { Layout } from './components/Layout';
 import { LeadModal } from './components/LeadModal';
-import { LeadsView } from './components/LeadsView';
-import { LegalPageView } from './components/LegalPageView';
-import { OpportunitiesView } from './components/OpportunitiesView';
-import PricingView from './components/PricingView';
-import { SettingsView } from './components/SettingsView';
+
+const AdvisorView = lazy(() => import('./components/AdvisorView').then((m) => ({ default: m.AdvisorView })));
+const AuthView = lazy(() => import('./components/AuthView').then((m) => ({ default: m.AuthView })));
+const DashboardView = lazy(() => import('./components/DashboardView').then((m) => ({ default: m.DashboardView })));
+const FollowUpView = lazy(() => import('./components/FollowUpView').then((m) => ({ default: m.FollowUpView })));
+const LandingPageView = lazy(() => import('./components/LandingPageView').then((m) => ({ default: m.LandingPageView })));
+const LeadsView = lazy(() => import('./components/LeadsView').then((m) => ({ default: m.LeadsView })));
+const LegalPageView = lazy(() => import('./components/LegalPageView').then((m) => ({ default: m.LegalPageView })));
+const OpportunitiesView = lazy(() => import('./components/OpportunitiesView').then((m) => ({ default: m.OpportunitiesView })));
+const PricingView = lazy(() => import('./components/PricingView'));
+const SettingsView = lazy(() => import('./components/SettingsView').then((m) => ({ default: m.SettingsView })));
 import {
   DEFAULT_PRESET,
   IndustryPreset,
@@ -771,21 +772,23 @@ export default function App() {
   );
 
   if (activePublicRoute === 'about') {
-    return landingPageElement;
+    return <Suspense fallback={<div className="min-h-[240px] flex items-center justify-center text-sm text-slate-500">Loading RevenuePilot...</div>}>{landingPageElement}</Suspense>;
   }
 
   if (activePublicRoute === 'pricing') {
     return (
-      <PricingView
-        userEmail={currentUser?.email}
-        userId={currentUser?.uid}
-        isAuthenticated={isAuthenticatedOrDemo}
-        onNavigateHome={() => navigateTo('/')}
-        onEnterDemoMode={() => {
-          handleEnterDemoMode(DEFAULT_PRESET);
-          navigateTo('/');
-        }}
-      />
+      <Suspense fallback={<div className="min-h-[240px] flex items-center justify-center text-sm text-slate-500">Loading RevenuePilot...</div>}>
+        <PricingView
+          userEmail={currentUser?.email}
+          userId={currentUser?.uid}
+          isAuthenticated={isAuthenticatedOrDemo}
+          onNavigateHome={() => navigateTo('/')}
+          onEnterDemoMode={() => {
+            handleEnterDemoMode(DEFAULT_PRESET);
+            navigateTo('/');
+          }}
+        />
+      </Suspense>
     );
   }
 
@@ -795,11 +798,13 @@ export default function App() {
     activePublicRoute === 'refund'
   ) {
     return (
-      <LegalPageView
-        page={activePublicRoute}
-        isAuthenticated={isAuthenticatedOrDemo}
-        onNavigate={navigateTo}
-      />
+      <Suspense fallback={<div className="min-h-[240px] flex items-center justify-center text-sm text-slate-500">Loading RevenuePilot...</div>}>
+        <LegalPageView
+          page={activePublicRoute}
+          isAuthenticated={isAuthenticatedOrDemo}
+          onNavigate={navigateTo}
+        />
+      </Suspense>
     );
   }
 
@@ -808,24 +813,26 @@ export default function App() {
     !isAuthenticatedOrDemo
   ) {
     return (
-      <AuthView
-        initialMode={activePublicRoute === 'signup' ? 'signup' : 'signin'}
-        unverifiedUser={currentUser}
-        onVerificationConfirmed={() => {
-          setCurrentUser(auth.currentUser);
-          setVerificationTick((prev) => prev + 1);
-        }}
-        onEnterDemoMode={() => {
-          handleEnterDemoMode(DEFAULT_PRESET);
-          navigateTo('/');
-        }}
-      />
+      <Suspense fallback={<div className="min-h-[240px] flex items-center justify-center text-sm text-slate-500">Loading RevenuePilot...</div>}>
+        <AuthView
+          initialMode={activePublicRoute === 'signup' ? 'signup' : 'signin'}
+          unverifiedUser={currentUser}
+          onVerificationConfirmed={() => {
+            setCurrentUser(auth.currentUser);
+            setVerificationTick((prev) => prev + 1);
+          }}
+          onEnterDemoMode={() => {
+            handleEnterDemoMode(DEFAULT_PRESET);
+            navigateTo('/');
+          }}
+        />
+      </Suspense>
     );
   }
 
   // Public Homepage: unauthenticated visitors see the landing page immediately without login
   if (!isDemoMode && !currentUser) {
-    return landingPageElement;
+    return <Suspense fallback={<div className="min-h-[240px] flex items-center justify-center text-sm text-slate-500">Loading RevenuePilot...</div>}>{landingPageElement}</Suspense>;
   }
 
   if (!authReady) {
@@ -843,14 +850,16 @@ export default function App() {
 
   if (!isDemoMode && (!currentUser || !currentUser.emailVerified)) {
     return (
-      <AuthView
-        unverifiedUser={currentUser}
-        onVerificationConfirmed={() => {
-          setCurrentUser(auth.currentUser);
-          setVerificationTick((prev) => prev + 1);
-        }}
-        onEnterDemoMode={() => handleEnterDemoMode(DEFAULT_PRESET)}
-      />
+      <Suspense fallback={<div className="min-h-[240px] flex items-center justify-center text-sm text-slate-500">Loading RevenuePilot...</div>}>
+        <AuthView
+          unverifiedUser={currentUser}
+          onVerificationConfirmed={() => {
+            setCurrentUser(auth.currentUser);
+            setVerificationTick((prev) => prev + 1);
+          }}
+          onEnterDemoMode={() => handleEnterDemoMode(DEFAULT_PRESET)}
+        />
+      </Suspense>
     );
   }
 
@@ -868,7 +877,8 @@ export default function App() {
   }
 
   return (
-    <>
+    <Suspense fallback={<div className="min-h-[240px] flex items-center justify-center text-sm text-slate-500">Loading RevenuePilot...</div>}>
+      <>
       <Layout
         activeTab={activeTab}
         onSelectTab={setActiveTab}
@@ -980,6 +990,7 @@ export default function App() {
           {toastMessage}
         </div>
       )}
-    </>
+      </>
+    </Suspense>
   );
 }

@@ -68,3 +68,17 @@ test('dashboard pipeline metrics do not count lost leads as open pipeline', () =
   assert.equal(metrics.potentialRevenue, 250);
   assert.equal(metrics.wonCustomers, 0);
 });
+
+test('booked follow-ups count as won and closed follow-ups leave open pipeline', () => {
+  const leads = [
+    makeLead({ stage: LeadStage.Won, followUpStatus: 'booked' }),
+    makeLead({ id: 'lead-2', stage: LeadStage.Quoted, followUpStatus: 'closed' }),
+    makeLead({ id: 'lead-3', stage: LeadStage.Quoted }),
+  ];
+  const opportunities = detectRevenueOpportunities(leads);
+  const metrics = computeDashboardMetrics(leads, opportunities);
+
+  assert.equal(metrics.potentialRevenue, 250);
+  assert.equal(metrics.wonCustomers, 1);
+  assert.equal(metrics.wonRevenue, 250);
+});

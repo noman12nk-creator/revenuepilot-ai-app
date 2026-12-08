@@ -27,6 +27,7 @@ import { getPublicPageTitle, resolvePublicRoute } from './lib/publicRoutes';
 import {
   clearSampleLeadsInCloud,
   createLeadInCloud,
+  recordLeadRecoveryOutcomeInCloud,
   deleteLeadFromCloud,
   editLeadDetailsInCloud,
   ensureWorkspaceInitialized,
@@ -543,6 +544,34 @@ export default function App() {
       .catch((err) => showToast(extractReadableSyncError(err)));
   };
 
+
+  const handleRecordRecoveryOutcome = (
+    leadId: string,
+    outcome: 'recovered' | 'not_recovered',
+    recoveredRevenue = 0
+  ) => {
+    const target = leads.find((lead) => lead.id === leadId);
+    if (!target) return;
+    const nowIso = new Date().toISOString();
+    const nextStage = outcome === 'recovered' ? LeadStage.Won : LeadStage.Lost;
+    const update = {
+      stage: nextStage,
+      recoveryOutcome: outcome,
+      recoveredRevenue: outcome === 'recovered' ? Math.max(0, recoveredRevenue) : 0,
+      recoveryRecordedAt: nowIso,
+    };
+    if (isDemoMode) {
+      setDemoLeads((prev) => prev.map((lead) => lead.id === leadId ? { ...lead, ...update } : lead));
+      showToast(outcome === 'recovered' ? 'Recovery recorded in Demo Mode' : 'Marked as not recovered in Demo Mode');
+      return;
+    }
+    if (!activeUid) return;
+    setCloudLeads((prev) => prev.map((lead) => lead.id === leadId ? { ...lead, ...update } : lead));
+    void recordLeadRecoveryOutcomeInCloud(activeUid, leadId, outcome, update.recoveredRevenue)
+      .then(() => showToast(outcome === 'recovered' ? 'Recovered revenue recorded' : 'Opportunity marked not recovered'))
+      .catch((err) => showToast(extractReadableSyncError(err)));
+  };
+
   const handleDraftFollowUp = (lead: Lead, suggestedGoal?: string) => {
     setFollowUpLeadId(lead.id);
     setFollowUpGoal(suggestedGoal);
@@ -852,7 +881,9 @@ export default function App() {
         {activeTab === NavTab.Opportunities && (
           <OpportunitiesView
             settings={settings}
+            leads={leads}
             opportunities={opportunities}
+            onRecordRecoveryOutcome={handleRecordRecoveryOutcome}
             aiStrategySummary={aiStrategySummary}
             aiScanLoading={aiScanLoading}
             aiScanError={aiScanError}

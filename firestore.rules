@@ -149,6 +149,11 @@ service cloud.firestore {
           'recoveryRecordedAt',
           'followUpStatus',
           'nextFollowUpAt',
+          'automationEnabled',
+          'automationPaused',
+          'automationChannel',
+          'whatsappOptIn',
+          'emailOptIn',
           'hasDraft',
           'draftSubject',
           'draftMessage',
@@ -183,6 +188,11 @@ service cloud.firestore {
         (!('recoveryRecordedAt' in data) || (data.recoveryRecordedAt is string && data.recoveryRecordedAt.size() <= 40)) &&
         (!('followUpStatus' in data) || data.followUpStatus == 'pending' || data.followUpStatus == 'draft_ready' || data.followUpStatus == 'contacted' || data.followUpStatus == 'replied' || data.followUpStatus == 'booked' || data.followUpStatus == 'closed') &&
         (!('nextFollowUpAt' in data) || (data.nextFollowUpAt is string && data.nextFollowUpAt.size() <= 40)) &&
+        (!('automationEnabled' in data) || data.automationEnabled is bool) &&
+        (!('automationPaused' in data) || data.automationPaused is bool) &&
+        (!('automationChannel' in data) || data.automationChannel == 'whatsapp' || data.automationChannel == 'email') &&
+        (!('whatsappOptIn' in data) || data.whatsappOptIn is bool) &&
+        (!('emailOptIn' in data) || data.emailOptIn is bool) &&
         data.hasDraft is bool &&
         data.draftSubject is string && data.draftSubject.size() <= 300 &&
         data.draftMessage is string && data.draftMessage.size() <= 4000 &&
@@ -311,6 +321,15 @@ service cloud.firestore {
               'updatedAt'
             ]) ||
             // Action 5: Edit Full Customer Lead Details via LeadModal
+            // Action 6: Change explicit channel consent and automation preferences
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'automationEnabled',
+              'automationPaused',
+              'automationChannel',
+              'whatsappOptIn',
+              'emailOptIn',
+              'updatedAt'
+            ]) ||
             incoming().diff(existing()).affectedKeys().hasOnly([
               'name',
               'phone',

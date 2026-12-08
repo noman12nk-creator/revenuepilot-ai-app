@@ -264,9 +264,10 @@ export function buildRevenueSeries(
       if (lead.stage === LeadStage.Won) {
         buckets[bucketIdx].wonRevenue += lead.estimatedValue;
       } else if (
-        lead.stage === LeadStage.New ||
-        lead.stage === LeadStage.Contacted ||
-        lead.stage === LeadStage.Quoted
+        (lead.stage === LeadStage.New ||
+          lead.stage === LeadStage.Contacted ||
+          lead.stage === LeadStage.Quoted) &&
+        !['booked', 'closed'].includes(lead.followUpStatus || 'pending')
       ) {
         buckets[bucketIdx].recoverablePipeline += lead.estimatedValue;
       }
@@ -308,9 +309,10 @@ export function buildRevenueSeries(
     if (lead.stage === LeadStage.Won) {
       bucket.wonRevenue += lead.estimatedValue;
     } else if (
-      lead.stage === LeadStage.New ||
-      lead.stage === LeadStage.Contacted ||
-      lead.stage === LeadStage.Quoted
+      (lead.stage === LeadStage.New ||
+        lead.stage === LeadStage.Contacted ||
+        lead.stage === LeadStage.Quoted) &&
+      !['booked', 'closed'].includes(lead.followUpStatus || 'pending')
     ) {
       bucket.recoverablePipeline += lead.estimatedValue;
     }

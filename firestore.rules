@@ -304,6 +304,7 @@ service cloud.firestore {
             ]) ||
             // Action 4: Schedule or update a follow-up plan
             incoming().diff(existing()).affectedKeys().hasOnly([
+              'stage',
               'followUpStatus',
               'nextFollowUpAt',
               'lastContactedDate',

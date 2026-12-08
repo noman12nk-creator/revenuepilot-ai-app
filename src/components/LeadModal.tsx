@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { SUPPORTED_LANGUAGES } from '../data/samplePresets';
-import { BusinessSettings, Lead, LeadStage } from '../types';
+import { AutomationChannel, BusinessSettings, Lead, LeadStage } from '../types';
 
 interface LeadModalProps {
   isOpen: boolean;
@@ -43,6 +43,11 @@ export const LeadModal: React.FC<LeadModalProps> = ({
   const [recurringDays, setRecurringDays] = useState('');
   const [notes, setNotes] = useState('');
   const [lostReason, setLostReason] = useState('');
+  const [automationEnabled, setAutomationEnabled] = useState(false);
+  const [automationPaused, setAutomationPaused] = useState(false);
+  const [automationChannel, setAutomationChannel] = useState<AutomationChannel>('whatsapp');
+  const [whatsappOptIn, setWhatsappOptIn] = useState(false);
+  const [emailOptIn, setEmailOptIn] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -70,6 +75,11 @@ export const LeadModal: React.FC<LeadModalProps> = ({
       );
       setNotes(editingLead.notes || '');
       setLostReason(editingLead.lostReason || '');
+      setAutomationEnabled(Boolean(editingLead.automationEnabled));
+      setAutomationPaused(Boolean(editingLead.automationPaused));
+      setAutomationChannel(editingLead.automationChannel || 'whatsapp');
+      setWhatsappOptIn(Boolean(editingLead.whatsappOptIn));
+      setEmailOptIn(Boolean(editingLead.emailOptIn));
     } else {
       setName('');
       setService('');
@@ -84,6 +94,11 @@ export const LeadModal: React.FC<LeadModalProps> = ({
       setRecurringDays('');
       setNotes('');
       setLostReason('');
+      setAutomationEnabled(false);
+      setAutomationPaused(false);
+      setAutomationChannel('whatsapp');
+      setWhatsappOptIn(false);
+      setEmailOptIn(false);
     }
   }, [isOpen, editingLead, settings.language]);
 
@@ -121,6 +136,11 @@ export const LeadModal: React.FC<LeadModalProps> = ({
         lostReason: stage === LeadStage.Lost ? lostReason.trim() : undefined,
         isSample: false,
         lastDraft: editingLead?.lastDraft,
+        automationEnabled,
+        automationPaused,
+        automationChannel,
+        whatsappOptIn,
+        emailOptIn,
       },
       editingLead?.id
     );
@@ -341,6 +361,41 @@ export const LeadModal: React.FC<LeadModalProps> = ({
               />
             </div>
           )}
+
+          <section className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900">Automated follow-up</h3>
+              <p className="mt-1 text-xs text-slate-600">Automation only sends when enabled, the selected channel has explicit customer consent, and a follow-up date is due. You remain responsible for collecting and recording valid consent.</p>
+            </div>
+            <label className="flex items-center gap-2 text-sm text-slate-800">
+              <input type="checkbox" checked={automationEnabled} onChange={(e) => setAutomationEnabled(e.target.checked)} />
+              Enable scheduled follow-ups for this customer
+            </label>
+            <label className="flex items-center gap-2 text-sm text-slate-800">
+              <input type="checkbox" checked={automationPaused} onChange={(e) => setAutomationPaused(e.target.checked)} />
+              Pause automation
+            </label>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Delivery channel</label>
+              <select value={automationChannel} onChange={(e) => setAutomationChannel(e.target.value as AutomationChannel)} className="w-full h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm">
+                <option value="whatsapp">WhatsApp</option>
+                <option value="email">Email</option>
+              </select>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <label className="flex items-start gap-2 text-xs text-slate-700">
+                <input type="checkbox" checked={whatsappOptIn} onChange={(e) => setWhatsappOptIn(e.target.checked)} className="mt-0.5" />
+                Customer has explicitly opted in to WhatsApp follow-ups
+              </label>
+              <label className="flex items-start gap-2 text-xs text-slate-700">
+                <input type="checkbox" checked={emailOptIn} onChange={(e) => setEmailOptIn(e.target.checked)} className="mt-0.5" />
+                Customer has explicitly opted in to email follow-ups
+              </label>
+            </div>
+            {automationEnabled && !automationPaused && !(automationChannel === 'whatsapp' ? whatsappOptIn && phone.trim() : emailOptIn && email.trim()) && (
+              <p className="text-xs text-amber-700">Automation is enabled but will not send until the selected channel has valid contact details and recorded opt-in.</p>
+            )}
+          </section>
 
           <div>
             <label className="block text-xs font-medium text-slate-700 mb-1">

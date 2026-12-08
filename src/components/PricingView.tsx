@@ -292,7 +292,7 @@ const PricingView: React.FC<PricingViewProps> = ({
         </div>
       )}
 
-      {billingStatus?.customerId && (
+      {billingStatus && (billingStatus.entitled || billingStatus.customerId) && (
         <section className="max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-5">
           <div className={`rounded-xl border p-4 flex flex-wrap items-center justify-between gap-3 ${billingStatus.entitled ? "border-emerald-200 bg-emerald-50" : "border-amber-200 bg-amber-50"}`}>
             <div>

@@ -571,7 +571,16 @@ export default function App() {
     setCloudLeads((prev) => prev.map((lead) => lead.id === leadId ? { ...lead, ...update } : lead));
     void recordLeadRecoveryOutcomeInCloud(activeUid, leadId, outcome, update.recoveredRevenue)
       .then(() => showToast(outcome === 'recovered' ? 'Recovered revenue recorded' : 'Opportunity marked not recovered'))
-      .catch((err) => showToast(extractReadableSyncError(err)));
+      .catch((err) => {
+        setCloudLeads((prev) => prev.map((lead) => lead.id === leadId ? {
+          ...lead,
+          stage: target.stage,
+          recoveryOutcome: target.recoveryOutcome,
+          recoveredRevenue: target.recoveredRevenue,
+          recoveryRecordedAt: target.recoveryRecordedAt,
+        } : lead));
+        showToast(extractReadableSyncError(err));
+      });
   };
 
   const handleUpdateFollowUpPlan = (
@@ -579,6 +588,8 @@ export default function App() {
     status: FollowUpStatus,
     nextFollowUpAt: string
   ) => {
+    const target = leads.find((lead) => lead.id === leadId);
+    if (!target) return;
     const update = { followUpStatus: status, nextFollowUpAt: nextFollowUpAt || undefined };
     if (isDemoMode) {
       setDemoLeads((prev) => prev.map((lead) => lead.id === leadId ? { ...lead, ...update } : lead));
@@ -589,7 +600,14 @@ export default function App() {
     setCloudLeads((prev) => prev.map((lead) => lead.id === leadId ? { ...lead, ...update } : lead));
     void updateLeadFollowUpPlanInCloud(activeUid, leadId, status, nextFollowUpAt)
       .then(() => showToast('Follow-up plan saved'))
-      .catch((err) => showToast(extractReadableSyncError(err)));
+      .catch((err) => {
+        setCloudLeads((prev) => prev.map((lead) => lead.id === leadId ? {
+          ...lead,
+          followUpStatus: target.followUpStatus,
+          nextFollowUpAt: target.nextFollowUpAt,
+        } : lead));
+        showToast(extractReadableSyncError(err));
+      });
   };
 
   const handleDraftFollowUp = (lead: Lead, suggestedGoal?: string) => {
@@ -599,7 +617,8 @@ export default function App() {
   };
 
   const handleSaveDraft = (leadId: string, draft: SavedDraft) => {
-    if (!leads.some((lead) => lead.id === leadId)) return;
+    const target = leads.find((lead) => lead.id === leadId);
+    if (!target) return;
 
     if (isDemoMode) {
       setDemoLeads((prev) =>
@@ -624,7 +643,14 @@ export default function App() {
 
     void saveLeadDraftInCloud(activeUid, leadId, draft)
       .then(() => showToast('Draft synced — mark contacted only after sending'))
-      .catch((err) => showToast(extractReadableSyncError(err)));
+      .catch((err) => {
+        setCloudLeads((prev) => prev.map((lead) => lead.id === leadId ? {
+          ...lead,
+          lastDraft: target.lastDraft,
+          followUpStatus: target.followUpStatus,
+        } : lead));
+        showToast(extractReadableSyncError(err));
+      });
   };
 
   const handleRefreshBriefing = async () => {

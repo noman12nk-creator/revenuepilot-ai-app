@@ -73,6 +73,14 @@ export interface Lead {
   recoveryRecordedAt?: string;
   followUpStatus?: FollowUpStatus;
   nextFollowUpAt?: string;
+  automationEnabled?: boolean;
+  automationPaused?: boolean;
+  automationChannel?: AutomationChannel;
+  whatsappOptIn?: boolean;
+  emailOptIn?: boolean;
+  automationLastSentAt?: string;
+  automationLastAttemptAt?: string;
+  automationLastError?: string;
 }
 
 export type OpportunityCategory =

@@ -116,6 +116,9 @@ service cloud.firestore {
           'notes',
           'lostReason',
           'isSample',
+          'recoveryOutcome',
+          'recoveredRevenue',
+          'recoveryRecordedAt',
           'hasDraft',
           'draftSubject',
           'draftMessage',
@@ -173,6 +176,9 @@ service cloud.firestore {
         data.notes is string && data.notes.size() <= 2000 &&
         data.lostReason is string && data.lostReason.size() <= 300 &&
         data.isSample is bool &&
+        (!('recoveryOutcome' in data) || data.recoveryOutcome == '' || data.recoveryOutcome == 'recovered' || data.recoveryOutcome == 'not_recovered') &&
+        (!('recoveredRevenue' in data) || (data.recoveredRevenue is number && data.recoveredRevenue >= 0 && data.recoveredRevenue <= 100000000)) &&
+        (!('recoveryRecordedAt' in data) || (data.recoveryRecordedAt is string && data.recoveryRecordedAt.size() <= 40)) &&
         data.hasDraft is bool &&
         data.draftSubject is string && data.draftSubject.size() <= 300 &&
         data.draftMessage is string && data.draftMessage.size() <= 4000 &&
@@ -301,6 +307,9 @@ service cloud.firestore {
               'notes',
               'lostReason',
               'isSample',
+              'recoveryOutcome',
+              'recoveredRevenue',
+              'recoveryRecordedAt',
               'updatedAt'
             ])
           ) &&

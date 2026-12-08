@@ -430,7 +430,7 @@ const PricingView: React.FC<PricingViewProps> = ({
               <div className="mt-8 pt-6 border-t border-white/12">
                 <button
                   type="button"
-                  disabled={loadingPlan !== null}
+                  disabled={loadingPlan !== null || billingStatus?.entitled === true}
                   onClick={() => handleSelectPlan('annual')}
                   className="w-full min-h-[46px] px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white text-sm font-semibold rounded-lg inline-flex items-center justify-center gap-2"
                 >

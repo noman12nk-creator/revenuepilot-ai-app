@@ -16,24 +16,25 @@ service cloud.firestore {
       return isSignedIn() && request.auth.token.email_verified == true;
     }
 
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
     function isBootstrappedAdmin() {
       return isVerifiedUser() && request.auth.token.email == 'noman12.NK@gmail.com';
     }
 
     function isValidSupportCategory(val) {
       return val is string && val.size() >= 5 && val.size() <= 60 && (
-        val == 'Account & Workspace' ||
-        val == 'Technical Issue' ||
-        val == 'AI Follow-Up & Briefings' ||
-        val == 'Billing & Subscriptions' ||
+        val == 'Account & Workspace' || val == 'Technical Issue' ||
+        val == 'AI Follow-Up & Briefings' || val == 'Billing & Subscriptions' ||
         val == 'General Question'
       );
     }
 
     function isValidSupportStatus(val) {
-      return val is string && val.size() >= 4 && val.size() <= 20 && (
-        val == 'open' || val == 'in_progress' || val == 'resolved'
-      );
+      return val is string && val.size() >= 4 && val.size() <= 20 &&
+        (val == 'open' || val == 'in_progress' || val == 'resolved');
     }
 
     function isValidSupportRequest(data) {
@@ -53,9 +54,6 @@ service cloud.firestore {
         isValidSupportStatus(data.status) &&
         data.sourcePath is string && data.sourcePath.size() >= 1 && data.sourcePath.size() <= 120 &&
         data.createdAt is timestamp;
-    }
-    function isValidId(id) {
-      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
     function incoming() {

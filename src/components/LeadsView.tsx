@@ -12,6 +12,7 @@ import {
   exportLeadsToCsv,
   formatCurrency,
   formatRelativeDays,
+  toLocalDateKey,
 } from '../utils/analytics';
 
 interface LeadsViewProps {
@@ -49,6 +50,7 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<'recent' | 'value' | 'name'>('recent');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const todayDate = toLocalDateKey();
 
   const stageCounts = useMemo(() => {
     const counts: Record<string, number> = { All: leads.length };
@@ -321,6 +323,14 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                               Serviced {formatRelativeDays(lead.lastServiceDate)}
                             </p>
                           )}
+                          <p className="mt-1 text-[11px] text-slate-500 capitalize">
+                            Follow-up: {(lead.followUpStatus || 'pending').replace('_', ' ')}
+                          </p>
+                          {lead.nextFollowUpAt && (
+                            <p className={`mt-0.5 text-[11px] font-medium ${lead.nextFollowUpAt.slice(0, 10) < todayDate ? 'text-rose-600' : lead.nextFollowUpAt.slice(0, 10) === todayDate ? 'text-amber-700' : 'text-slate-400'}`}>
+                              Due {lead.nextFollowUpAt.slice(0, 10)}
+                            </p>
+                          )}
                         </td>
 
                         <td className="py-3.5 pl-4 pr-6 text-right whitespace-nowrap">
@@ -410,6 +420,16 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                         {lead.notes}
                       </p>
                     )}
+                    <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                      <span className="rounded-full bg-slate-100 px-2.5 py-1 text-slate-600 capitalize">
+                        Follow-up: {(lead.followUpStatus || 'pending').replace('_', ' ')}
+                      </span>
+                      {lead.nextFollowUpAt && (
+                        <span className={`rounded-full px-2.5 py-1 font-medium ${lead.nextFollowUpAt.slice(0, 10) < todayDate ? 'bg-rose-50 text-rose-700' : lead.nextFollowUpAt.slice(0, 10) === todayDate ? 'bg-amber-50 text-amber-700' : 'bg-slate-50 text-slate-500'}`}>
+                          Due {lead.nextFollowUpAt.slice(0, 10)}
+                        </span>
+                      )}
+                    </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                       <select

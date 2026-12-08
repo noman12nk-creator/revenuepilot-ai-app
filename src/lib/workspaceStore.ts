@@ -444,6 +444,7 @@ export async function updateLeadFollowUpPlanInCloud(
   uid: string,
   leadId: string,
   status: 'pending' | 'draft_ready' | 'contacted' | 'replied' | 'booked' | 'closed',
+  stage: LeadStage,
   nextFollowUpAt: string
 ): Promise<void> {
   const safeId = sanitizeFirestoreId(leadId);
@@ -451,6 +452,7 @@ export async function updateLeadFollowUpPlanInCloud(
   try {
     await updateDoc(doc(db, 'workspaces', uid, 'leads', safeId), {
       followUpStatus: status,
+      stage: normalizeStage(stage),
       nextFollowUpAt: clampString(nextFollowUpAt, 40, ''),
       ...(['contacted', 'replied', 'booked'].includes(status)
         ? { lastContactedDate: new Date().toISOString() }

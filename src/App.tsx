@@ -591,7 +591,14 @@ export default function App() {
   ) => {
     const target = leads.find((lead) => lead.id === leadId);
     if (!target) return;
-    const update = { followUpStatus: status, nextFollowUpAt: nextFollowUpAt || undefined };
+    const contactedAt = ['contacted', 'replied', 'booked'].includes(status)
+      ? new Date().toISOString()
+      : undefined;
+    const update = {
+      followUpStatus: status,
+      nextFollowUpAt: nextFollowUpAt || undefined,
+      ...(contactedAt ? { lastContactedAt: contactedAt } : {}),
+    };
     if (isDemoMode) {
       setDemoLeads((prev) => prev.map((lead) => lead.id === leadId ? { ...lead, ...update } : lead));
       showToast('Follow-up plan updated in Demo Mode');

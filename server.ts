@@ -5,6 +5,8 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { verifyPolarWebhook } from "./server/polarWebhook";
+import { createHash, timingSafeEqual } from "node:crypto";
+import { deliverAutomatedFollowUp, isAutomationEligible, type AutomationCandidate, type DeliveryConfig } from "./server/revenueAutomation";
 import { GoogleGenAI, Type } from "@google/genai";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 
@@ -191,6 +193,37 @@ async function writeFirestoreDocument(
   if (!response.ok) {
     throw new Error(`Firestore write failed with status ${response.status}.`);
   }
+}
+
+async function patchFirestoreFields(
+  documentPath: string,
+  fields: Record<string, FirestoreRestValue>,
+  accessToken: string
+): Promise<void> {
+  const url = new URL(firestoreDocumentUrl(documentPath));
+  for (const fieldPath of Object.keys(fields)) {
+    url.searchParams.append("updateMask.fieldPaths", fieldPath);
+  }
+  const response = await fetch(url, {
+    method: "PATCH",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ fields }),
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!response.ok) {
+    throw new Error(`Firestore field update failed with status ${response.status}.`);
+  }
+}
+
+function readStringField(fields: Record<string, FirestoreRestValue>, key: string): string {
+  return typeof fields[key]?.stringValue === "string" ? fields[key].stringValue! : "";
+}
+
+function readBooleanField(fields: Record<string, FirestoreRestValue>, key: string): boolean {
+  return fields[key]?.booleanValue === true;
 }
 
 function getPolarApiBase(): string {
@@ -581,6 +614,119 @@ async function startServer() {
 
   app.get("/api/health", (_req: Request, res: Response) => {
     res.json({ status: "ok" });
+  });
+
+  // Cloud Scheduler calls this endpoint every few minutes. It is protected by
+  // a dedicated secret and only sends to leads with explicit channel opt-in.
+  app.post("/api/internal/automation/run", async (req: Request, res: Response) => {
+    const expectedSecret = process.env.AUTOMATION_CRON_SECRET?.trim() || "";
+    const suppliedSecret = req.header("x-automation-secret") || "";
+    const expectedHash = createHash("sha256").update(expectedSecret).digest();
+    const suppliedHash = createHash("sha256").update(suppliedSecret).digest();
+    if (!expectedSecret || !timingSafeEqual(expectedHash, suppliedHash)) {
+      res.status(401).json({ error: "Unauthorized automation runner." });
+      return;
+    }
+    if (process.env.AUTOMATION_ENABLED !== "true") {
+      res.status(200).json({ enabled: false, sent: 0, skipped: 0 });
+      return;
+    }
+
+    try {
+      const accessToken = await getGoogleAccessToken();
+      const nowIso = new Date().toISOString();
+      const queryUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(FIREBASE_PROJECT_ID)}/databases/${encodeURIComponent(FIREBASE_DATABASE_ID)}/documents:runQuery`;
+      const queryResponse = await fetch(queryUrl, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          structuredQuery: {
+            from: [{ collectionId: "leads", allDescendants: true }],
+            where: {
+              fieldFilter: {
+                field: { fieldPath: "nextFollowUpAt" },
+                op: "LESS_THAN_OR_EQUAL",
+                value: { stringValue: nowIso },
+              },
+            },
+            limit: 100,
+          },
+        }),
+        signal: AbortSignal.timeout(15000),
+      });
+      if (!queryResponse.ok) throw new Error(`Firestore automation query failed (${queryResponse.status}).`);
+      const rows = await queryResponse.json() as Array<{ document?: { name?: string; fields?: Record<string, FirestoreRestValue> } }>;
+      const config: DeliveryConfig = {
+        whatsappAccessToken: process.env.WHATSAPP_ACCESS_TOKEN,
+        whatsappPhoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID,
+        whatsappTemplateName: process.env.WHATSAPP_TEMPLATE_NAME,
+        whatsappTemplateLanguage: process.env.WHATSAPP_TEMPLATE_LANGUAGE || "en",
+        resendApiKey: process.env.RESEND_API_KEY,
+        emailFrom: process.env.AUTOMATION_EMAIL_FROM,
+      };
+      let sent = 0;
+      let skipped = 0;
+      let failed = 0;
+
+      for (const row of rows) {
+        const document = row.document;
+        if (!document?.name || !document.fields) continue;
+        const marker = "/documents/";
+        const relativePath = document.name.split(marker)[1] || "";
+        const pathParts = relativePath.split("/");
+        if (pathParts.length !== 4 || pathParts[0] !== "workspaces" || pathParts[2] !== "leads") continue;
+        const [, uid, , leadId] = pathParts;
+        const fields = document.fields;
+        const channelValue = readStringField(fields, "automationChannel");
+        if (channelValue !== "whatsapp" && channelValue !== "email") { skipped++; continue; }
+        const candidate: AutomationCandidate = {
+          uid,
+          leadId,
+          name: readStringField(fields, "name"),
+          phone: readStringField(fields, "phone"),
+          email: readStringField(fields, "email"),
+          service: readStringField(fields, "serviceName"),
+          preferredLanguage: readStringField(fields, "preferredLanguage") || "English",
+          channel: channelValue,
+          whatsappOptIn: readBooleanField(fields, "whatsappOptIn"),
+          emailOptIn: readBooleanField(fields, "emailOptIn"),
+          automationEnabled: readBooleanField(fields, "automationEnabled"),
+          automationPaused: readBooleanField(fields, "automationPaused"),
+          followUpStatus: readStringField(fields, "followUpStatus") || "pending",
+          nextFollowUpAt: readStringField(fields, "nextFollowUpAt"),
+          stage: readStringField(fields, "stage"),
+          lastSentAt: readStringField(fields, "automationLastSentAt"),
+        };
+        if (!isAutomationEligible(candidate)) { skipped++; continue; }
+        try {
+          const workspace = await getFirestoreDocument(`workspaces/${uid}`, accessToken);
+          config.businessName = readStringField(workspace?.fields || {}, "businessName") || "our team";
+          const delivery = await deliverAutomatedFollowUp(candidate, config);
+          const sentAt = new Date().toISOString();
+          await patchFirestoreFields(relativePath, {
+            followUpStatus: { stringValue: "contacted" },
+            lastContactedDate: { stringValue: sentAt },
+            automationLastSentAt: { stringValue: sentAt },
+            automationLastProviderMessageId: { stringValue: delivery.providerMessageId },
+            automationLastError: { stringValue: "" },
+            nextFollowUpAt: { stringValue: "" },
+          }, accessToken);
+          sent++;
+        } catch (error) {
+          failed++;
+          const safeMessage = (error instanceof Error ? error.message : "Delivery failed").slice(0, 300);
+          await patchFirestoreFields(relativePath, {
+            automationLastError: { stringValue: safeMessage },
+            automationLastAttemptAt: { stringValue: new Date().toISOString() },
+          }, accessToken).catch((writeError) => console.error("[Automation error log failed]:", writeError));
+          console.error("[RevenuePilot automated follow-up failed]:", { uid, leadId, error: safeMessage });
+        }
+      }
+      res.json({ enabled: true, scanned: rows.length, sent, skipped, failed });
+    } catch (error) {
+      console.error("[RevenuePilot automation runner failed]:", error);
+      res.status(500).json({ error: "Automation runner could not complete this cycle." });
+    }
   });
 
   app.post(

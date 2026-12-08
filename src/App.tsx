@@ -37,6 +37,7 @@ import {
   subscribeToWorkspace,
   updateLeadStageInCloud,
   updateLeadFollowUpPlanInCloud,
+  updateLeadAutomationSettingsInCloud,
   updateWorkspaceSettingsInCloud,
 } from './lib/workspaceStore';
 import {
@@ -44,6 +45,7 @@ import {
   fetchDailyBriefing,
 } from './services/aiService';
 import {
+  AutomationChannel,
   BusinessSettings,
   DailyBriefingData,
   Lead,

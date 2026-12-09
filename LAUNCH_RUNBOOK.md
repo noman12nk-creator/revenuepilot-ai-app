@@ -50,7 +50,8 @@ Not included in the first release:
 - [ ] Verify a sending domain with the email provider.
 - [ ] Configure `RESEND_API_KEY` and `AUTOMATION_EMAIL_FROM` using a sender on that verified domain.
 - [ ] Configure separate random values for `AUTOMATION_CRON_SECRET` and `AUTOMATION_UNSUBSCRIBE_SECRET`.
-- [ ] Configure the protected scheduler to call `POST /api/internal/automation/run` on the intended cadence.
+- [ ] Add the same `AUTOPILOT_CRON_SECRET` value already configured on Faable as a GitHub Actions repository secret named `AUTOPILOT_CRON_SECRET` (Settings → Secrets and variables → Actions → New repository secret). Do not paste it into code or chat.
+- [ ] The repository workflow `.github/workflows/revenuepilot-automation.yml` calls `POST /api/internal/automation/run` every 15 minutes; use Actions → RevenuePilot scheduled automation → Run workflow for a manual trigger.
 - [ ] Test only with an internal opted-in recipient first.
 - [ ] Verify delivery, idempotency, retry backoff, one-click unsubscribe, and that unsubscribed or non-consenting contacts are never sent.
 - [ ] Keep `AUTOMATION_ENABLED=false` until all checks pass. WhatsApp is not part of this release.

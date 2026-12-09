@@ -6,7 +6,7 @@ import path from "path";
 import { fileURLToPath } from "url";
 import { verifyPolarWebhook } from "./server/polarWebhook";
 import { createAutomationUnsubscribeToken, verifyAutomationUnsubscribeToken } from "./server/automationUnsubscribe";
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, createSign, timingSafeEqual } from "node:crypto";
 import { deliverAutomatedFollowUp, isAutomationEligible, type AutomationCandidate, type DeliveryConfig } from "./server/revenueAutomation";
 import { buildReadinessReport } from "./server/readiness";
 import { GoogleGenAI, Type } from "@google/genai";
@@ -146,7 +146,69 @@ function firestoreDocumentUrl(documentPath: string): string {
   return `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(FIREBASE_PROJECT_ID)}/databases/${encodeURIComponent(FIREBASE_DATABASE_ID)}/documents/${encodedPath}`;
 }
 
+let serviceAccountTokenCache: { accessToken: string; expiresAt: number } | null = null;
+
 async function getGoogleAccessToken(): Promise<string> {
+  // Faable and other non-GCP hosts do not expose the GCE metadata server.
+  // Prefer the server-side service-account JSON secret when supplied.
+  const rawServiceAccount = process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim();
+  if (rawServiceAccount) {
+    if (serviceAccountTokenCache && serviceAccountTokenCache.expiresAt > Date.now() + 60_000) {
+      return serviceAccountTokenCache.accessToken;
+    }
+
+    let account: {
+      client_email?: string;
+      private_key?: string;
+      token_uri?: string;
+    };
+    try {
+      account = JSON.parse(rawServiceAccount) as typeof account;
+    } catch {
+      throw new Error("FIREBASE_SERVICE_ACCOUNT_JSON must contain valid service-account JSON.");
+    }
+    if (!account.client_email || !account.private_key) {
+      throw new Error("FIREBASE_SERVICE_ACCOUNT_JSON is missing client_email or private_key.");
+    }
+
+    const now = Math.floor(Date.now() / 1000);
+    const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
+    const unsignedJwt = [
+      encode({ alg: "RS256", typ: "JWT" }),
+      encode({
+        iss: account.client_email,
+        scope: "https://www.googleapis.com/auth/cloud-platform",
+        aud: account.token_uri || "https://oauth2.googleapis.com/token",
+        iat: now,
+        exp: now + 3600,
+      }),
+    ].join(".");
+    const signer = createSign("RSA-SHA256");
+    signer.update(unsignedJwt);
+    signer.end();
+    const assertion = `${unsignedJwt}.${signer.sign(account.private_key, "base64url")}`;
+
+    const tokenResponse = await fetch(account.token_uri || "https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+        assertion,
+      }),
+      signal: AbortSignal.timeout(10000),
+    });
+    const tokenData = await tokenResponse.json() as { access_token?: string; expires_in?: number; error_description?: string };
+    if (!tokenResponse.ok || !tokenData.access_token) {
+      throw new Error(tokenData.error_description || "Google service-account token exchange failed.");
+    }
+    serviceAccountTokenCache = {
+      accessToken: tokenData.access_token,
+      expiresAt: Date.now() + Math.max(60, tokenData.expires_in || 3600) * 1000,
+    };
+    return tokenData.access_token;
+  }
+
+  // Retain native workload identity on Cloud Run / Google-hosted deployments.
   const response = await fetch(
     "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token",
     {
@@ -155,11 +217,11 @@ async function getGoogleAccessToken(): Promise<string> {
     }
   );
   if (!response.ok) {
-    throw new Error("Could not obtain the Cloud Run service identity token.");
+    throw new Error("No Firebase service-account secret or Google Cloud workload identity is available.");
   }
   const tokenData = (await response.json()) as { access_token?: string };
   if (!tokenData.access_token) {
-    throw new Error("Cloud Run did not return an access token.");
+    throw new Error("Google Cloud metadata did not return an access token.");
   }
   return tokenData.access_token;
 }

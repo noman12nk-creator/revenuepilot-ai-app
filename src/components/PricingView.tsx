@@ -22,7 +22,7 @@ const PLAN_FEATURES = [
   'Private Cloud Firestore lead and quote pipeline with multi-device sync',
   'Automatic in-app detection of 48-hour stalled quotes and unanswered inquiries',
   'Recurring customer service interval tracking with in-app overdue signals',
-  '10-language AI follow-up drafts plus scheduled email automation with explicit customer opt-in and unsubscribe controls',
+  '10-language AI follow-up drafts; optional scheduled email is available only after provider setup, sender verification, and customer opt-in',
   'On-demand AI Daily Business Briefings with concrete next-30-minute priorities',
   'AI Business Advisor conversion playbooks and one-click CSV lead export',
 ];
@@ -40,7 +40,7 @@ const CAPABILITY_BLOCKS = [
     number: '02.',
     title: '10-Language Customer Follow-Up Studio',
     description:
-      'Generate natural customer replies in English, Spanish, French, German, Portuguese, Arabic, Hindi, Italian, Japanese, and Tagalog while preserving exact customer names and quoted prices.',
+      'Generate natural customer follow-up drafts in English, Spanish, French, German, Portuguese, Arabic, Hindi, Italian, Japanese, and Tagalog while preserving exact customer names and quoted prices. Optional scheduled email requires separate provider setup and recipient consent.',
     metric: 'AI drafts + opt-in scheduled email follow-ups',
     spanClass: 'lg:col-span-5',
   },
@@ -67,7 +67,7 @@ const FAQ_ITEMS = [
     question:
       'What is the difference between the $19 Monthly and $190 Annual plans?',
     answer:
-      'Both plans include complete access to every RevenuePilot AI feature, including customer lead tracking, AI briefings, 10-language follow-up drafts, scheduled email follow-ups with explicit customer opt-in and unsubscribe controls, and multi-device Cloud Firestore sync. Choosing Annual ($190/year) saves $38 per year compared with paying $19 every month.',
+      'Both plans include customer lead tracking, AI briefings, 10-language follow-up drafts, and multi-device Cloud Firestore sync. Scheduled email follow-ups are an optional feature and only become available after the workspace owner configures a verified sender and required automation settings; each recipient must explicitly opt in and can unsubscribe. Choosing Annual ($190/year) saves $38 per year compared with paying $19 every month.',
   },
   {
     question: 'Do I need to sign in before viewing plans or starting checkout?',

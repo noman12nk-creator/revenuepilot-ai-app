@@ -1,0 +1,37 @@
+name: RevenuePilot scheduled automation
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: revenuepilot-scheduled-automation
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  run-automation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Call protected automation runner
+        env:
+          AUTOMATION_SECRET: ${{ secrets.AUTOPILOT_CRON_SECRET }}
+          APP_URL: https://revenuepilot-ai-app-gvg7l.faable.link
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${AUTOMATION_SECRET}" ]; then
+            echo "::error::Repository secret AUTOPILOT_CRON_SECRET is not configured."
+            exit 1
+          fi
+          curl --fail-with-body --silent --show-error \
+            --max-time 45 \
+            --request POST \
+            --header "x-automation-secret: ${AUTOMATION_SECRET}" \
+            --header "content-type: application/json" \
+            --data '{}' \
+            "${APP_URL%/}/api/internal/automation/run"

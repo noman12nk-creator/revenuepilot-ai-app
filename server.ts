@@ -6,7 +6,7 @@ import path from "path";
 import { fileURLToPath } from "url";
 import { verifyPolarWebhook } from "./server/polarWebhook";
 import { createAutomationUnsubscribeToken, verifyAutomationUnsubscribeToken } from "./server/automationUnsubscribe";
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, createSign, timingSafeEqual } from "node:crypto";
 import { deliverAutomatedFollowUp, isAutomationEligible, type AutomationCandidate, type DeliveryConfig } from "./server/revenueAutomation";
 import { buildReadinessReport } from "./server/readiness";
 import { GoogleGenAI, Type } from "@google/genai";
@@ -146,7 +146,74 @@ function firestoreDocumentUrl(documentPath: string): string {
   return `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(FIREBASE_PROJECT_ID)}/databases/${encodeURIComponent(FIREBASE_DATABASE_ID)}/documents/${encodedPath}`;
 }
 
+let cachedGoogleAccessToken: { value: string; expiresAt: number } | null = null;
+
+function encodeBase64Url(value: string | Buffer): string {
+  return Buffer.from(value).toString("base64url");
+}
+
+async function getServiceAccountAccessToken(): Promise<string | null> {
+  const rawCredentials = process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim();
+  if (!rawCredentials) return null;
+
+  let credentials: { client_email?: string; private_key?: string; token_uri?: string };
+  try {
+    credentials = JSON.parse(rawCredentials);
+  } catch {
+    throw new Error("FIREBASE_SERVICE_ACCOUNT_JSON is not valid JSON.");
+  }
+  const clientEmail = credentials.client_email?.trim();
+  const privateKey = credentials.private_key?.replace(/\\n/g, "\n");
+  const tokenUri = credentials.token_uri?.trim() || "https://oauth2.googleapis.com/token";
+  if (!clientEmail || !privateKey || !tokenUri.startsWith("https://oauth2.googleapis.com/")) {
+    throw new Error("FIREBASE_SERVICE_ACCOUNT_JSON is missing valid service-account credentials.");
+  }
+
+  const now = Math.floor(Date.now() / 1000);
+  const header = encodeBase64Url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+  const claim = encodeBase64Url(JSON.stringify({
+    iss: clientEmail,
+    scope: "https://www.googleapis.com/auth/datastore",
+    aud: tokenUri,
+    iat: now,
+    exp: now + 3600,
+  }));
+  const unsignedAssertion = header + "." + claim;
+  const signer = createSign("RSA-SHA256");
+  signer.update(unsignedAssertion);
+  signer.end();
+  const assertion = unsignedAssertion + "." + signer.sign(privateKey).toString("base64url");
+
+  const response = await fetch(tokenUri, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      assertion,
+    }),
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!response.ok) {
+    throw new Error(`Google service-account token exchange failed (${response.status}).`);
+  }
+  const tokenData = await response.json() as { access_token?: string; expires_in?: number };
+  if (!tokenData.access_token) throw new Error("Google did not return a service-account access token.");
+  cachedGoogleAccessToken = {
+    value: tokenData.access_token,
+    expiresAt: Date.now() + Math.max(60, (tokenData.expires_in || 3600) - 120) * 1000,
+  };
+  return tokenData.access_token;
+}
+
 async function getGoogleAccessToken(): Promise<string> {
+  if (cachedGoogleAccessToken && cachedGoogleAccessToken.expiresAt > Date.now()) {
+    return cachedGoogleAccessToken.value;
+  }
+
+  const serviceAccountToken = await getServiceAccountAccessToken();
+  if (serviceAccountToken) return serviceAccountToken;
+
+  // Cloud Run provides short-lived credentials through its metadata server.
   const response = await fetch(
     "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token",
     {
@@ -155,12 +222,16 @@ async function getGoogleAccessToken(): Promise<string> {
     }
   );
   if (!response.ok) {
-    throw new Error("Could not obtain the Cloud Run service identity token.");
+    throw new Error("Firestore credentials unavailable: configure FIREBASE_SERVICE_ACCOUNT_JSON or run with a Cloud Run service identity.");
   }
-  const tokenData = (await response.json()) as { access_token?: string };
+  const tokenData = (await response.json()) as { access_token?: string; expires_in?: number };
   if (!tokenData.access_token) {
-    throw new Error("Cloud Run did not return an access token.");
+    throw new Error("Google metadata server did not return an access token.");
   }
+  cachedGoogleAccessToken = {
+    value: tokenData.access_token,
+    expiresAt: Date.now() + Math.max(60, (tokenData.expires_in || 3600) - 120) * 1000,
+  };
   return tokenData.access_token;
 }
 

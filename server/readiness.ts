@@ -7,6 +7,7 @@ export interface ReadinessEnvironment {
   POLAR_ANNUAL_PRODUCT_ID?: string;
   AUTOMATION_ENABLED?: string;
   AUTOMATION_CRON_SECRET?: string;
+  AUTOPILOT_CRON_SECRET?: string;
   AUTOMATION_UNSUBSCRIBE_SECRET?: string;
   RESEND_API_KEY?: string;
   AUTOMATION_EMAIL_FROM?: string;
@@ -27,7 +28,7 @@ export function buildReadinessReport(env: ReadinessEnvironment) {
     polarAnnualProduct: { configured: Boolean(env.POLAR_ANNUAL_PRODUCT_ID?.trim()), requiredFor: "Annual checkout" },
     emailProvider: { configured: Boolean(env.RESEND_API_KEY?.trim()), requiredFor: "Scheduled email delivery" },
     emailSender: { configured: Boolean(env.AUTOMATION_EMAIL_FROM?.trim()) && !/YOUR_VERIFIED_DOMAIN/i.test(env.AUTOMATION_EMAIL_FROM || ""), requiredFor: "Scheduled email delivery" },
-    automationCronSecret: { configured: Boolean(env.AUTOMATION_CRON_SECRET?.trim()), requiredFor: "Protected scheduler requests" },
+    automationCronSecret: { configured: Boolean((env.AUTOMATION_CRON_SECRET || env.AUTOPILOT_CRON_SECRET)?.trim()), requiredFor: "Protected scheduler requests" },
     unsubscribeSecret: { configured: Boolean(env.AUTOMATION_UNSUBSCRIBE_SECRET?.trim()), requiredFor: "Signed email unsubscribe links" },
   };
 

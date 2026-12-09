@@ -39,3 +39,8 @@ test("fully configured email automation passes readiness checks", () => {
   assert.equal(report.emailAutomationReady, true);
   assert.equal(report.status, "ok");
 });
+
+test("legacy Faable AUTOPILOT_CRON_SECRET name satisfies scheduler readiness", () => {
+  const report = buildReadinessReport({ AUTOPILOT_CRON_SECRET: "cron-secret" });
+  assert.equal(report.checks.automationCronSecret.configured, true);
+});

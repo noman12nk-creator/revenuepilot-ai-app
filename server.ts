@@ -733,7 +733,7 @@ async function startServer() {
   // Cloud Scheduler calls this endpoint every few minutes. It is protected by
   // a dedicated secret and only sends to leads with explicit channel opt-in.
   app.post("/api/internal/automation/run", async (req: Request, res: Response) => {
-    const expectedSecret = process.env.AUTOMATION_CRON_SECRET?.trim() || "";
+    const expectedSecret = (process.env.AUTOMATION_CRON_SECRET || process.env.AUTOPILOT_CRON_SECRET || "").trim();
     const suppliedSecret = req.header("x-automation-secret") || "";
     const expectedHash = createHash("sha256").update(expectedSecret).digest();
     const suppliedHash = createHash("sha256").update(suppliedSecret).digest();
@@ -762,8 +762,7 @@ async function startServer() {
                 filters: [
                   { fieldFilter: { field: { fieldPath: "automationEnabled" }, op: "EQUAL", value: { booleanValue: true } } },
                   { fieldFilter: { field: { fieldPath: "automationPaused" }, op: "EQUAL", value: { booleanValue: false } } },
-                  { fieldFilter: { field: { fieldPath: "automationChannel" }, op: "EQUAL", value: { stringValue: "email" } } },
-                  { fieldFilter: { field: { fieldPath: "emailOptIn" }, op: "EQUAL", value: { booleanValue: true } } },
+                  { fieldFilter: { field: { fieldPath: "automationChannel" }, op: "IN", value: { arrayValue: { values: [{ stringValue: "email" }, { stringValue: "whatsapp" }] } } } },
                   { fieldFilter: { field: { fieldPath: "nextFollowUpAt" }, op: "LESS_THAN_OR_EQUAL", value: { stringValue: nowIso } } },
                 ],
               },

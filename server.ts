@@ -763,7 +763,6 @@ async function startServer() {
                   { fieldFilter: { field: { fieldPath: "automationEnabled" }, op: "EQUAL", value: { booleanValue: true } } },
                   { fieldFilter: { field: { fieldPath: "automationPaused" }, op: "EQUAL", value: { booleanValue: false } } },
                   { fieldFilter: { field: { fieldPath: "automationChannel" }, op: "IN", value: { arrayValue: { values: [{ stringValue: "email" }, { stringValue: "whatsapp" }] } } } },
-                  { fieldFilter: { field: { fieldPath: "emailOptIn" }, op: "EQUAL", value: { booleanValue: true } } },
                   { fieldFilter: { field: { fieldPath: "nextFollowUpAt" }, op: "LESS_THAN_OR_EQUAL", value: { stringValue: nowIso } } },
                 ],
               },

@@ -13,6 +13,7 @@ const LeadsView = lazy(() => import('./components/LeadsView').then((m) => ({ def
 const LegalPageView = lazy(() => import('./components/LegalPageView').then((m) => ({ default: m.LegalPageView })));
 const OpportunitiesView = lazy(() => import('./components/OpportunitiesView').then((m) => ({ default: m.OpportunitiesView })));
 const PricingView = lazy(() => import('./components/PricingView'));
+const ContactSupport = lazy(() => import('./components/ContactSupport'));
 const SettingsView = lazy(() => import('./components/SettingsView').then((m) => ({ default: m.SettingsView })));
 import {
   DEFAULT_PRESET,
@@ -827,6 +828,10 @@ export default function App() {
 
   if (activePublicRoute === 'about') {
     return <Suspense fallback={<div className="min-h-[240px] flex items-center justify-center text-sm text-slate-500">Loading RevenuePilot...</div>}>{landingPageElement}</Suspense>;
+  }
+
+  if (activePublicRoute === 'contact-support') {
+    return <Suspense fallback={<div className="p-8 text-center">Loading support...</div>}><ContactSupport /></Suspense>;
   }
 
   if (activePublicRoute === 'pricing') {

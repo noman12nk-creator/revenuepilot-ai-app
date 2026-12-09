@@ -25,6 +25,28 @@
           "order": "ASCENDING"
         }
       ]
+    },
+    {
+      "collectionGroup": "leads",
+      "queryScope": "COLLECTION_GROUP",
+      "fields": [
+        {
+          "fieldPath": "automationEnabled",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "automationPaused",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "automationChannel",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "nextFollowUpAt",
+          "order": "ASCENDING"
+        }
+      ]
     }
   ],
   "fieldOverrides": []
